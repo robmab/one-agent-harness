@@ -56,6 +56,7 @@ No credentials here: if a test needs a password, ask the user to step in.
 
 ## In the browser
 
+- **First, the open tabs:** list them before opening anything. If what the user names is already open, work in that tab, above all the one in front of them (a tool's "selected" page is usually the last one the agent touched; `document.visibilityState` is `visible` only in each window's front tab; if several fit, ask with their titles). A new tab only if it isn't open or the test would dirty theirs (synthetic events, intercepting requests); close it when done.
 - **The tab is the user's**: don't resize it or leave it on another view.
 - **Intercepting requests:** in another tab, removed when done (`page.unrouteAll()`).
 - **Three failed attempts at the same thing: stop** and look for the root cause (`diagnose`) or ask.

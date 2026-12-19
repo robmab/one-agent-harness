@@ -56,6 +56,7 @@ Sin credenciales aquí: si para probar hace falta una contraseña, pide que inte
 
 ## En el navegador
 
+- **Primero, las pestañas abiertas:** lístalas antes de abrir nada. Si lo que nombra el usuario ya está abierto, trabaja en esa pestaña, sobre todo en la que tiene delante (la página «seleccionada» de una herramienta suele ser la última que tocó el agente; `document.visibilityState` es `visible` solo en la pestaña de delante de cada ventana; si encajan varias, pregunta con sus títulos). Pestaña nueva, solo si no está abierta o si la prueba ensuciaría la suya (eventos sintéticos, interceptar peticiones); ciérrala al acabar.
 - **La pestaña es la del usuario**: no le cambies el tamaño ni la dejes en otra vista.
 - **Interceptar peticiones:** en otra pestaña, y quitado al acabar (`page.unrouteAll()`).
 - **Tres intentos fallidos sobre lo mismo: para** y busca la causa de fondo (`diagnose`) o pregunta.

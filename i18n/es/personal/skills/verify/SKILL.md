@@ -41,7 +41,7 @@ La zona cambia cuánto se comprueba, no la regla: nada de "hecho" sin una prueba
 <!-- FILL-IN: sin credenciales (si para probar hace falta una contraseña, pide que intervenga el usuario). URL local y quién levanta el server, de dónde se lee la conexión a la BD, datos útiles. -->
 
 ## En el navegador
-<!-- FILL-IN (si el agente usa uno). P. ej.: la pestaña es la del usuario; su pantalla también (nada de capturas del escritorio ni de listar o cambiar sus ventanas sin que lo pida); intercepta peticiones en otra pestaña; tras 3 intentos fallidos, para. -->
+<!-- FILL-IN (si el agente usa uno). P. ej.: lista antes las pestañas abiertas y trabaja en la que ya está abierta, la que el usuario tiene delante; la pestaña es la del usuario; su pantalla también (nada de capturas del escritorio ni de listar o cambiar sus ventanas sin que lo pida); intercepta peticiones en otra pestaña; tras 3 intentos fallidos, para. -->
 
 ## Si no se puede comprobar
 <!-- FILL-IN: cómo decirlo. P. ej. "Comprobado: … / Sin comprobar: …, porque …". -->
