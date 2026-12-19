@@ -166,9 +166,12 @@ def forbidden_path(entrada, rutas=None):
 
 
 # git: en una sesión real, `git push` tras «haz el pull», y `git add` + `git commit` tras «código + commit» (era el mensaje)
-GIT = re.compile(r'\bgit\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
+# solo git en posición de orden (al principio, tras ; && | o dentro de $( ) y bash -c): un grep o un script con «git commit» en el texto no lo ejecuta
+GIT = re.compile(r'(?:^|[;&|\n(`{]|\$\(|(?<!\S)-c\s+["\'])\s*(?:\w+=\S*\s+)*git\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
                  r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b([^;&|\n]*)', re.I)
 # la petición, en español o en inglés: «haz el commit», "do the commit"; «dame el mensaje de commit» no lo es
+# el cuerpo de un heredoc es texto, no órdenes
+HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)', re.S)
 ASKS_COMMIT = re.compile(r'\b(?:do|make|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bcommit'
                          r'|\bgo ahead and commit|\bcommitea|\bgit (?:add|commit)\b', re.I)
 ASKS_PUSH = re.compile(r'\b(?:do|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bpush'
@@ -189,7 +192,7 @@ def git_unasked(entrada, ultimo=None):
     if not isinstance(orden, str):
         return None
     tocan = []
-    for verbo, resto in GIT.findall(orden):
+    for verbo, resto in GIT.findall(HEREDOC.sub('\n', orden)):
         verbo = verbo.lower()
         if verbo == 'branch' and not re.search(r'\s-[dDmMcCf]\b|--(?:delete|move|copy|force)\b', resto):
             continue   # listar, o --contains: lo pide el router
@@ -334,6 +337,13 @@ def selftest():
         ('git checkout main', 'mira esto', True),
         ('git commit -m x', '', True),
         ('git log --oneline -5', '', False),
+        ('grep -n "git commit -m x" guard.py', '', False),   # el texto de un grep no se ejecuta
+        ("py -3 -c \"print('git push origin main')\"", '', False),
+        ("py -3 - <<'EOF'\ncasos = [\n    ('git commit -m x', True),\n]\nEOF\necho fin", '', False),
+        ('cd repo && git commit -m x', '', True),
+        ('GIT_CONFIG_COUNT=1 git push', '', True),
+        ('(cd repo; git push)', '', True),
+        ('bash -c "git push"', '', True),
         ('git add -A; git commit -m x; git push', 'si quieres pusheame los cambios', False),
         ('git commit -m x', 'puedes subirlo al repo', False),
     ]
