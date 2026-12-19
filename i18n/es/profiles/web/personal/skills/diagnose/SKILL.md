@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: "Depurar buscando la causa raíz antes de tocar nada: reproducir, seguir el dato por las capas de la aplicación y una hipótesis cada vez. Use when: un bug, un error o traza, algo que no funciona, sale vacío o se comporta raro, un error de instalación o del entorno (pip, venv, DLL, intérprete), una herramienta que falta o no conecta, o un arreglo anterior no ha funcionado; antes de proponer ningún arreglo."
+description: "Depurar buscando la causa raíz antes de tocar nada: reproducir, seguir el dato por las capas de la aplicación y una hipótesis cada vez. Use when: un bug, un error o traza, algo que no funciona, sale vacío o se comporta raro, un error de instalación o del entorno (pip, venv, DLL, intérprete), una herramienta que falta o no conecta, o un arreglo anterior no ha funcionado; también un control que se ve mal o una opción que no debería estar, y un ticket que nadie consigue reproducir; antes de proponer ningún arreglo."
 ---
 
 # Depuración sistemática
@@ -22,7 +22,7 @@ description: "Depurar buscando la causa raíz antes de tocar nada: reproducir, s
 
 - **Lee el error entero:** la traza del servidor, la consola del navegador y la pestaña Network. La línea y el fichero suelen dar la respuesta.
 - **Si el ticket nombra un campo o una tabla que no existe con ese nombre**, pregúntale al usuario antes de elegir el que parece equivalente: si se refería a otro, el arreglo no cambia nada.
-- **Reprodúcelo:** pasos exactos, con qué usuario y con qué datos. Si no se reproduce, recoge más datos; no adivines.
+- **Reprodúcelo:** pasos exactos, con qué usuario y con qué datos. Si no se reproduce, recoge más datos; no adivines. **No lo descartes sin probar con el rol y la pantalla del ticket**; si no puedes entrar con ese perfil, dilo por escrito. **Si el síntoma está en un control** (select, radio, checkbox), copia su `outerHTML` y sus opciones antes de proponer nada: el mensaje de error es solo el síntoma.
 - **Mira qué ha cambiado:** `git log`, `git diff`, `git log -S "texto"` para ver cuándo entró algo.
 - **Sigue el dato por las capas** hasta ver dónde se tuerce:
 
@@ -60,6 +60,8 @@ Busca en el repo algo parecido que sí vaya. Apunta **todas** las diferencias, a
 - **Caché:** el navegador cachea JS y CSS; recarga con Ctrl+F5 antes de dar por malo un cambio.
 - **Datos:** si la BD de desarrollo es copia de producción o de un cliente, el fallo puede depender de esos datos. Prueba con otros.
 - **Silencios:** un server con recarga automática puede quedarse caído tras un error de importación; mira su consola.
+- **Los editores genéricos también escriben** (un panel de administración, una pantalla CRUD): míralos antes de decir que ningún código escribe ese dato; con una columna JSON pueden mandar texto.
+- **Un síntoma que viene de un vídeo o una captura:** no deduzcas a ojo dónde cae un clic. Mídelo en la app (`getBoundingClientRect`, `elementFromPoint`) o déjalo como duda, fuera del plan (en una sesión real, 18 minutos tras una causa falsa).
 - **Zona horaria y codificación:** fechas desplazadas unas horas o tildes rotas; mira la configuración del servidor y de la BD.
 <!-- TUNE: dónde se ven los logs del backend; librerías que fallan en silencio; ficheros que se procesan antes de servirse. -->
 

@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: "Debug by finding the root cause before touching anything: reproduce, follow the data through the application layers and one hypothesis at a time. Use when: a bug, an error or stack trace, something that doesn't work, comes out empty or behaves oddly, an install or environment error (pip, venv, DLL, wrong interpreter), a tool that's missing or won't connect, or a previous fix didn't work; before proposing any fix."
+description: "Debug by finding the root cause before touching anything: reproduce, follow the data through the application layers and one hypothesis at a time. Use when: a bug, an error or stack trace, something that doesn't work, comes out empty or behaves oddly, an install or environment error (pip, venv, DLL, wrong interpreter), a tool that's missing or won't connect, or a previous fix didn't work; also a control that looks wrong or an option that shouldn't be there, and a ticket no one manages to reproduce; before proposing any fix."
 ---
 
 # Systematic debugging
@@ -22,7 +22,7 @@ description: "Debug by finding the root cause before touching anything: reproduc
 
 - **Read the whole error:** the server trace, the browser console and the Network tab. The line and file usually give the answer.
 - **If the ticket names a field or table that doesn't exist under that name**, ask the user before picking the one that looks equivalent: if they meant another, the fix changes nothing.
-- **Reproduce it:** exact steps, with which user and which data. If it doesn't reproduce, gather more data; don't guess.
+- **Reproduce it:** exact steps, with which user and which data. If it doesn't reproduce, gather more data; don't guess. **Don't rule it out without trying the ticket's role and screen**; if you can't log in with that profile, say so in writing. **If the symptom is in a control** (select, radio, checkbox), copy its `outerHTML` and its options before proposing anything: the error message is only the symptom.
 - **Look at what changed:** `git log`, `git diff`, `git log -S "text"` to see when something came in.
 - **Follow the data through the layers** until you see where it goes wrong:
 
@@ -60,6 +60,8 @@ Find something similar in the repo that does work. Write down **every** differen
 - **Cache:** the browser caches JS and CSS; reload with Ctrl+F5 before judging a change broken.
 - **Data:** if the development database is a copy of production or of a customer, the failure may depend on that data. Try with other data.
 - **Silences:** an auto-reloading server can stay down after an import error; check its console.
+- **Generic editors write too** (an admin panel, a CRUD screen): check them before saying no code writes that data; with a JSON column they may send text.
+- **A symptom that comes from a video or a screenshot:** don't work out by eye where a click lands. Measure it in the app (`getBoundingClientRect`, `elementFromPoint`) or leave it as a doubt, out of the plan (in a real session, 18 minutes after a false cause).
 - **Time zones and encoding:** dates shifted by hours or broken accents; check the server's and the database's settings.
 <!-- TUNE: where the backend logs are seen; libraries that fail silently; files processed before being served. -->
 

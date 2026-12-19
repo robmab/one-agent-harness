@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "Antes de decir que algo está hecho, arreglado o que funciona, ejecutar la comprobación y enseñar el resultado; si no se puede comprobar, decirlo. Use when: vas a dar por terminada una tarea, decir que un bug está arreglado o que algo pasa, decir que algo ya está hecho, ya existe o ya está en producción, o antes de un commit o PR."
+description: "Antes de decir que algo está hecho, arreglado o que funciona, ejecutar la comprobación y enseñar el resultado; si no se puede comprobar, decirlo. Use when: vas a dar por terminada una tarea, decir que un bug está arreglado o que algo pasa, decir que algo ya está hecho, ya existe o ya está en producción, decir que un bug no se reproduce o que un texto es copia literal de una fuente, o antes de un commit o PR."
 ---
 
 # Verificar antes de acabar
@@ -36,6 +36,13 @@ description: "Antes de decir que algo está hecho, arreglado o que funciona, eje
 | Un subagente lo ha hecho | mirar el `git diff` tú mismo | fiarte de su informe |
 | Cumple lo pedido | releer la petición punto por punto | que compile |
 | Algo "ya está", también en producción | `git branch -a --contains <sha>`: di en qué rama | el commit en tu rama |
+| No se reproduce | los pasos del ticket con su usuario o rol, su pantalla y sus datos, y lo que se ve; si no puedes entrar con ese perfil, dilo | probar con otro perfil y darlo por descartado |
+| Un texto copiado de una fuente («literal», «sin tocar una coma») | un diff contra la fuente; el texto se pega, no se reescribe | releerlo |
+| Tu prueba escribe en el repo (una importación, un script que genera ficheros) | `git status --short` y borrar lo que creó | «hecho, solo en la BD local» con los restos en el árbol |
+| Hubo un plan con su lista de pruebas | recorrerla entera, con el síntoma original primero; las que no se puedan, en «Sin comprobar» | probar lo que se ve |
+| La prueba la ha hecho el usuario | no cuenta como tuya: pídele la petición y la respuesta, o repítela tú | «con que haya dejado de dar 403, está validado» |
+| Dices que no has hecho algo (no he enviado, no he guardado, no he tocado) | releer tus llamadas y su salida (y la pestaña Network si fue en el navegador) | «sin pulsar Enviar» después de un `submit()` |
+| Un guard nuevo (un bloqueo, un permiso, una validación) | probarlo también con el caso que debe seguir pasando, con datos reales | pruebas con objetos falsos (en una sesión real bloqueaba todas las filas que tenía que dejar) |
 | <!-- TUNE: lint, build, migraciones, traducciones… --> | | |
 
 **Ojo:** tocar la base de datos o un entorno compartido es una prueba válida, pero **pide permiso antes**.

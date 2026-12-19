@@ -26,7 +26,7 @@ Nothing more: not what you checked, not where to look, not a list of things to r
 - **Approver, manual (one pass):** if a fix changes logic (not just a text, a comment or a name; a new guard, a condition or a calculation **are** logic), don't rerun the reviewer on your own: say it in the table (what went unreviewed, and whether it touches a shared file) and ask the user whether they want another pass over it. If the reviewer recommended a second pass, say so in the same question; if it said it isn't needed, don't offer it. If it runs, it covers what the fixes changed, not the whole diff.
   <!-- CHOOSE: the approver's mode. Manual (above) suits a human who reviews the diff anyway: one pass is enough. For an unattended flow, swap the bullet above for this one:
   - **Approver, automatic (in rounds):** after your fixes, launch the reviewer again with the same task, scoped to what the fixes changed. Repeat until no 🔴 or 🟠 are left, **at most 3 rounds**; then stop and tell the user what's still open. Findings outside the task never enter the loop: they go to the table. Each round goes in the table. -->
-- **If fixing a finding means touching files outside the diff** (e.g. other copies of the same function), don't apply it: it goes to the table as a proposal, with those files, and the user decides.
+- **Before editing for a finding, check its file against `git diff --name-only`:** if it isn't there, don't open it (not even to test), even if it's 🔴. **If fixing a finding means touching files outside the diff** (e.g. other copies of the same function), don't apply it: it goes to the table as a proposal, with those files, and the user decides.
 - **If a finding clashes with something the user decided in the session** (a name, a location, an approach), don't apply it: it goes to the table, next to what they decided, and they choose.
 - **If a finding goes to another ticket**, give it already written in the table: title and two lines of description.
 - **Tell the user every finding, in a table:** finding · severity (blocking, important, minor) · status (fixed; not, and why; already decided). One per row, the ones you don't fix too, and the reviewer's **questions** (💭) as well, with what you saw or "not looked at". Before closing, check the table against the reviewer's report: none must be left out.
@@ -34,7 +34,7 @@ Nothing more: not what you checked, not where to look, not a list of things to r
 
 ## 3. Clean-up
 
-Delete **every** temporary script you created, whatever you cloned or copied into a temp folder (a repo, a backup), and any test data you weren't asked to keep (or say which stays and how to remove it). **What the user asked you to create stays** while they keep testing: to delete it, ask first. Then run `git status --short` (and that of every nested repo you touched) and show it: the list of what you touched comes from there, not from memory. Say which new files are left without `git add`. If a file is one the user decided not to change, undo it or ask. If you touched the router, tell the user to restart the tool (it loads it at start) and that next session `read_session.py --summary` shouldn't report missing rows. If something is in the index (`git add`) that you didn't put there, say so as is, without guessing who did it: the reviewer doesn't write.
+Delete **every** temporary script you created (better, as soon as each test ends: in a real session two from the previous one were still there), whatever you cloned or copied into a temp folder (a repo, a backup), and any test data you weren't asked to keep (or say which stays and how to remove it). **What the user asked you to create stays** while they keep testing: to delete it, ask first. Then run `git status --short` (and that of every nested repo you touched) and show it: the list of what you touched comes from there, not from memory. Say which new files are left without `git add`. If a file is one the user decided not to change, undo it or ask. If you touched the router, tell the user to restart the tool (it loads it at start) and that next session `read_session.py --summary` shouldn't report missing rows. If something is in the index (`git add`) that you didn't put there, say so as is, without guessing who did it: the reviewer doesn't write.
 
 **Below it, one line if something touches a sensitive area:** the database (models, SQL, migrations), shared code, permissions or authentication, configuration. For example: "Look carefully at: `app/models/order.py` (database)". It only tells the user where to look: it changes nothing else in the closing. If nothing like that is touched, leave the line out.
 
@@ -42,7 +42,7 @@ Delete **every** temporary script you created, whatever you cloned or copied int
 
 **And another if a business rule was hard to understand:** propose the entry for `domain.md`, and write it only with the user's yes.
 
-**And the script for the user to test it, if the change can be tested by hand:** 3 to 5 steps, starting with the case that prompted the change, each with where, as which user and what should happen. Say which steps you've already checked. If there's nothing to test by hand, leave it out.
+**And the script for the user to test it, if the change can be tested by hand:** 3 to 5 steps, starting with the case that prompted the change, each with where, as which user and what should happen. Say which steps you've already checked. If the last change is visible, the screenshot you show is from after that change: the computed styles don't replace it. If there's nothing to test by hand, leave it out.
 
 **And the "Decided without asking" list:** go back over your messages and include only what changes what the end user sees or which data is touched, or what would be costly to undo (e.g. "with no date, I treat it as pending"). A name or where you put a method doesn't count. 5 at most: if there are more, say so, because you should have asked earlier. If there are none, leave it out.
 
@@ -53,6 +53,7 @@ Delete **every** temporary script you created, whatever you cloned or copied int
 Only now, with the reviewer done and its fixes made, **and as soon as they are**: don't wait for the user to say again that they're closing. If the diff changes afterwards, or a repo you hadn't seen turns up, propose it again. The commit and the push are the user's: don't run `git add`, `git commit` or `git push`.
 
 - **Format:** <!-- FILL-IN: the team's format, e.g. `[fix] #<ticket>: <title as is>. <short, non-technical description>` -->
+- **The description:** non-technical (people who aren't devs read it) and short. If it carries a file, a class, a function, a path, an acronym or words like "endpoint" or "token", rewrite it. Tell what you changed: nothing like "same as the rest" unless you checked it.
 - What you don't know (the ticket, say) stays as a `<…>` gap, never invented.
 - Propose the message in full, with the description already written, even if you're asked for "just the structure".
 
@@ -62,15 +63,16 @@ Only now, with the reviewer done and its fixes made, **and as soon as they are**
 
 ## 6. The state, in the title
 
-**The title:** if the session comes from a ticket and there's a source to read it from (a tracker, an issue, a page), as soon as you read it overwrite the session's title (in your tool, never the browser tab's) with that same title, and its number if it has one: `1234 · Upload app`. With no ticket, leave it as it is.
+**The title:** if the session comes from a ticket and there's a source to read it from (a tracker, an issue, a page), as soon as you read it overwrite the session's title (in your tool, never the browser tab's) with that same title, and its number if it has one: `1234 · Upload app`. If another ticket comes in mid-session, rename it with the new one. With no ticket, leave it as it is.
 
-**The state:** a circle before the session's title shows at a glance how each session stands, and what's the user's turn: `⚪ 1234 · Upload app`. In the title, only add, change or remove the prefix; one at a time. No circle means the agent is working: when you pick up a ⚪ or a 🔴, remove it.
+**The state:** a circle before the session's title shows at a glance how each session stands, and what's the user's turn: `⚪ 1234 · Upload app`. In the title, only add, change or remove the prefix; one at a time. 🔵 means it's in progress: when you pick up a ⚪, a 🔴 or a 🟠, change it to 🔵 before the first edit.
 
 | State | When |
 |---|---|
+| 🔵 | in progress: you're working on it now, the ticket the user has active (from when you read it, with their yes to the plan, or when it's picked up) |
 | ⚪ | analysed and waiting to start: you've given the plan and wait for the user's yes, or a factory session stopped at `before-code` |
 | 🔴 | stuck: you can't go on without the user (3 failed fixes, an unresolved blocker, something only they can give you). Say in the message what you need. An ordinary question isn't 🔴: just ask |
 | 🟠 | pending: the user says they're leaving it, at any moment, not just when closing. When it's picked up and closed, it goes to 🟢 |
-| 🟢 | closed and fine: reviewer settled, fixes made and, if they asked for it, retro finished. Never when you ask the retro question: if the user answers with another correction, no circle until it's done |
+| 🟢 | closed and fine: reviewer settled, fixes made and, if they asked for it, retro finished. Never when you ask the retro question: if the user answers with another correction, back to 🔵 until it's done |
 
 If your tool can't rename, say so once.

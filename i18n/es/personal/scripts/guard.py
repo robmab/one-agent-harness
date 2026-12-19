@@ -20,6 +20,10 @@ También un comando que imprime la contraseña o la compara con un texto (print(
 en una sesión real, un script que leía la conexión la dejó así en el log.
 Y escribir, con las herramientas de ficheros, en una ruta de FORBIDDEN_PATHS (vacía de serie): lo que no tiene
 vuelta atrás, como la doc de un equipo fuera de git. En una sesión real el agente editó una por error.
+Y git: add, commit y push (y tocar ramas) salvo que el usuario lo acabe de pedir con esas palabras («haz el
+commit», "do the commit"). En una sesión real el agente hizo push tras «haz el pull» y commit tras «código +
+commit», que era el mensaje. Sin log, sin permiso. Y, en OpenCode, editar un fichero del proyecto con ⚪ en el
+título de la sesión (el plan, esperando el sí): el aviso de check.py solo llegaba después de escribir.
 """
 import json
 import os
@@ -89,18 +93,26 @@ def opencode_messages(sid):
         return []
     con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
     try:
-        filas = con.execute('select type, data from session_message where session_id = ? order by seq', (sid,)).fetchall()
+        filas = con.execute('select id, type, data from session_message where session_id = ? order by seq', (sid,)).fetchall()
+        partes = {}
+        try:
+            # las versiones nuevas guardan las llamadas en session_part, con content vacío
+            for mid, data in con.execute("select message_id, data from session_part where session_id = ? and type = 'tool'"
+                                         " and json_extract(data, '$.name') = 'question' order by ordinal", (sid,)):
+                partes.setdefault(mid, []).append(json.loads(data))
+        except sqlite3.OperationalError:
+            pass   # las versiones antiguas no tienen session_part
     except sqlite3.Error:
         return []
     finally:
         con.close()
     mensajes = []
-    for tipo, data in filas:
+    for mid, tipo, data in filas:
         d = json.loads(data)
         if tipo == 'user':
             mensajes.append(d.get('text') or '')
         elif tipo == 'assistant' and mensajes:
-            for c in d.get('content') or []:
+            for c in d.get('content') or partes.get(mid, []):
                 if isinstance(c, dict) and c.get('type') == 'tool' and c.get('name') == 'question':
                     st = c.get('state') or {}   # el resultado, en output o (las versiones nuevas) en partes de content
                     mensajes[-1] += '\n' + (st.get('output') or ' '.join(
@@ -153,6 +165,79 @@ def forbidden_path(entrada, rutas=None):
     return ruta.rsplit('/', 1)[-1] if any(r in ruta for r in (FORBIDDEN_PATHS if rutas is None else rutas)) else None
 
 
+# git: en una sesión real, `git push` tras «haz el pull», y `git add` + `git commit` tras «código + commit» (era el mensaje)
+GIT = re.compile(r'\bgit\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
+                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b([^;&|\n]*)', re.I)
+# la petición, en español o en inglés: «haz el commit», "do the commit"; «dame el mensaje de commit» no lo es
+ASKS_COMMIT = re.compile(r'\b(?:do|make|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bcommit'
+                         r'|\bgo ahead and commit|\bcommitea|\bgit (?:add|commit)\b', re.I)
+ASKS_PUSH = re.compile(r'\b(?:do|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bpush'
+                       r'|\bgo ahead and push|\bpush (?:it|them|this) (?:to|up)\b|\bpush the changes\b|\bpushea|\bgit push\b'
+                       r'|\bs[uú]b(?:e|ir)\w*\b(?:(?!mensaje|message)[^.\n?]){0,30}\b(?:repo|remoto|github|gitlab|origin)\b', re.I)
+ASKS_BRANCH = re.compile(r'\b(?:reset|rebase|merge|cherry|checkout|switch|branch|rama|tag|revert|undo|revi[eé]rt|desh[aá]z|deshacer)', re.I)
+AVISO_GIT = ('guard: bloqueado, {que}: Git es del usuario. Pásale el mensaje de commit y que lo ejecute él; solo se '
+             'ejecuta si te lo acaba de pedir con esas palabras («haz el commit», «haz el push»).')
+# OpenCode: el plan esperando el sí del usuario (⚪ en el título); el aviso de check.py llegaba después de escribir
+OPENCODE_WRITES = ('write', 'edit', 'multiedit', 'patch', 'apply_patch')
+AVISO_ESPERA = ('guard: bloqueado, editar {que} con ⚪ en el título: estás esperando el sí del usuario al plan. Si ya te '
+                'lo ha dado, cambia el ⚪ por 🔵 (renombra la sesión) y repite; si no, espera. Los scripts de prueba, en la carpeta temporal.')
+
+
+def git_unasked(entrada, ultimo=None):
+    """La orden de git que toca el repo (add, commit, push, ramas) sin que el usuario la pida; sin log, también."""
+    orden = args(entrada).get('command')
+    if not isinstance(orden, str):
+        return None
+    tocan = []
+    for verbo, resto in GIT.findall(orden):
+        verbo = verbo.lower()
+        if verbo == 'branch' and not re.search(r'\s-[dDmMcCf]\b|--(?:delete|move|copy|force)\b', resto):
+            continue   # listar, o --contains: lo pide el router
+        if verbo == 'checkout' and re.search(r'(?:^|\s)--(?:\s|$)', resto):
+            continue   # deshacer un fichero, no cambiar de rama
+        if verbo == 'tag' and re.match(r'\s*(?:$|-l\b|--list\b)', resto):
+            continue
+        tocan.append(verbo)
+    if not tocan:
+        return None
+    ultimo = (users_last(entrada) if ultimo is None else ultimo) or ''
+    for verbo in tocan:
+        permiso = ASKS_COMMIT if verbo in ('add', 'commit') else ASKS_PUSH if verbo == 'push' else ASKS_BRANCH
+        # pedir el push («súbelo al repo») ya trae el add y el commit
+        if not permiso.search(ultimo) and not (verbo in ('add', 'commit') and ASKS_PUSH.search(ultimo)):
+            return f'git {verbo}'
+    return None
+
+
+def opencode_title(sid):
+    db = os.path.expanduser('~/.local/share/opencode/opencode.db')
+    if not os.path.exists(db):
+        return ''
+    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
+    try:
+        fila = con.execute('select title from session_v2 where id = ?', (sid,)).fetchone()
+    except sqlite3.Error:
+        return ''
+    finally:
+        con.close()
+    return (fila[0] or '') if fila else ''
+
+
+def waiting_edit(entrada, titulo=None):
+    """El fichero, si se va a editar uno del proyecto (no uno temporal) con ⚪ en el título de OpenCode."""
+    if not entrada.get('opencode_session') or tool(entrada) not in OPENCODE_WRITES:
+        return None
+    t = args(entrada)
+    ruta = t.get('filePath') or t.get('file_path') or t.get('path') or ''
+    if not isinstance(ruta, str) or not ruta:
+        return None
+    ruta = '/' + ruta.replace('\\', '/').lower()
+    if any(r in ruta for r in ('/temp/', '/tmp/')):
+        return None
+    titulo = opencode_title(entrada['opencode_session']) if titulo is None else titulo
+    return ruta.rsplit('/', 1)[-1] if titulo.startswith('⚪') else None
+
+
 def too_early(entrada, ultimo=None):
     que = 'lanzar el revisor' if is_reviewer(entrada) else 'preguntar por el repaso' if is_retro_question(entrada) else None
     if not que or os.environ.get('HARNESS_UNATTENDED') == '1':   # una sesión de la fábrica: el encargo dice cuándo cerrar
@@ -167,8 +252,11 @@ def hook_mode():
     except ValueError:
         return 0
     pronto, ruta = too_early(entrada), forbidden_path(entrada)
+    espera = None if pronto or ruta else waiting_edit(entrada)
+    git = None if pronto or ruta or espera else git_unasked(entrada)
     aviso = (AVISO if blocked(entrada) else AVISO_CIERRE.format(que=pronto) if pronto else
-             AVISO_RUTA.format(que=ruta) if ruta else None)
+             AVISO_RUTA.format(que=ruta) if ruta else AVISO_ESPERA.format(que=espera) if espera else
+             AVISO_GIT.format(que=git) if git else None)
     if aviso:
         print(aviso, file=sys.stderr)
         # 2 bloquea en las dos: Claude le pasa al modelo el stderr; Copilot CLI, el permissionDecisionReason
@@ -219,7 +307,40 @@ def selftest():
     ]
     fallos += [f'ruta {i}: esperaba {"bloqueo" if espera else "paso"}' for i, (e, espera) in enumerate(rutas, 1)
                if bool(forbidden_path(e, ('/docs/equipo/',))) != espera]
-    print('\n'.join(fallos) if fallos else f'autoprueba OK: {len(casos) + len(cierre) + len(rutas) + 1} casos')
+    # el ⚪ en OpenCode: (entrada, título, ¿bloquea?)
+    oc = lambda ruta, nombre='edit': {'tool_name': nombre, 'opencode_session': 's', 'tool_input': {'filePath': ruta}}
+    espera = [
+        (oc(r'C:\repo\src\a.py'), '⚪ 1234 · Buscador', True),
+        (oc(r'C:\repo\src\a.py'), '1234 · Buscador', False),
+        (oc(r'D:\Temp\prueba.py', 'write'), '⚪ 1234 · Buscador', False),
+        (oc(r'C:\repo\src\a.py', 'read'), '⚪ 1234 · Buscador', False),
+        ({'tool_name': 'Edit', 'tool_input': {'file_path': r'C:\repo\a.py'}}, '⚪ x', False),   # Claude: sin título que leer
+    ]
+    fallos += [f'espera {i}: esperaba {"bloqueo" if bloquea else "paso"}' for i, (e, titulo, bloquea) in enumerate(espera, 1)
+               if bool(waiting_edit(e, titulo)) != bloquea]
+    # git: (orden, lo último del usuario, ¿bloquea?); '' es sin log
+    git = [
+        ('git push origin main', 'haz el pull', True),
+        ('git pull', 'haz el pull', False),
+        ('git add . ; git commit -m "x"', 'como hemos descubierto más casos, código + commit', True),
+        ('git -C sub commit -m x', 'hazme commit en los dos repos', False),
+        ('git commit -m x', 'do the commit in both repos', False),
+        ('git reset HEAD~1', 'no hagas tú el commit, reviértelo', False),
+        ('git commit -m x', 'dame el mensaje de commit', True),
+        ('git push', 'pásame el mensaje, ya hago yo el push', True),
+        ('git status --short; git diff --stat', '¿y esto?', False),
+        ('git branch --contains abc123', '¿dónde está?', False),
+        ('git checkout -- src/a.py', 'deja ese fichero como estaba', False),
+        ('git checkout main', 'mira esto', True),
+        ('git commit -m x', '', True),
+        ('git log --oneline -5', '', False),
+        ('git add -A; git commit -m x; git push', 'si quieres pusheame los cambios', False),
+        ('git commit -m x', 'puedes subirlo al repo', False),
+    ]
+    fallos += [f'git {i}: esperaba {"bloqueo" if bloquea else "paso"}' for i, (orden, ultimo, bloquea) in enumerate(git, 1)
+               if bool(git_unasked({'tool_input': {'command': orden}}, ultimo)) != bloquea]
+    total = len(casos) + len(cierre) + len(rutas) + len(espera) + len(git) + 1
+    print('\n'.join(fallos) if fallos else f'autoprueba OK: {total} casos')
     return 1 if fallos else 0
 
 

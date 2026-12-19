@@ -13,7 +13,7 @@ El repaso lo hace **un subagente nuevo** (nunca un fork), que no ha hecho la ses
 
 ## 1. El encargo
 
-Lanza el subagente **en primer plano**, esperando su respuesta (uno lanzado en segundo plano se perdió en una sesión real), con **solo** esto (sin tu opinión de cómo fue):
+Lanza el subagente **en primer plano**, esperando su respuesta (uno lanzado en segundo plano se perdió en una sesión real). **En OpenCode** siempre vuelve en segundo plano: vale, pero espera su aviso antes de seguir, y no cierres ni pongas el 🟢 hasta tener el informe guardado. Pásale **solo** esto (sin tu opinión de cómo fue):
 
 ```
 Lee y sigue <HARNESS>\personal\skills\retro\report.md.
@@ -26,7 +26,7 @@ Intención: <qué se quería hacer en la sesión, en una línea>
 - **El id, nunca "la más reciente":** sácalo de `py -3 <HARNESS>\personal\scripts\read_session.py <herramienta> --list` (la sesión principal, no la de un subagente). En algunas herramientas, el propio subagente del repaso pasaría a ser "la más reciente".
 - **Herramienta:** `copilot` es el chat de Copilot; el agente de Copilot (y su CLI) es `copilot-cli`. Si dudas, la que saca el id en `--list`.
 - **Intención:** la de lo que se repasa, sacada de los mensajes del usuario de ese tramo; no la del primer mensaje de la sesión, que en un chat largo puede ser de otro día.
-- **Desde:** un chat de Copilot puede durar semanas. Pasa la hora en que empezó lo que se repasa (la de hoy, o la de la tarea), para que no lea días que no tocan. Es la hora de inicio, nunca la del propio repaso; si es toda, "toda la sesión".
+- **Desde:** un chat de Copilot puede durar semanas. Pasa la hora en que empezó lo que se repasa (la de hoy, o la de la tarea), para que no lea días que no tocan. Es la hora de inicio, nunca la del propio repaso; si es toda, "toda la sesión". Sácala del primer mensaje del usuario de ese tramo (`read_session.py <herramienta> --session <id> --summary`), no de `--list`, que da la última actividad: si te sale la hora a la que lanzas el repaso, está mal.
 
 Si tu herramienta no tiene subagentes, haz tú el repaso siguiendo `report.md`, y avisa al usuario de que lo has hecho con el contexto de la sesión encima.
 

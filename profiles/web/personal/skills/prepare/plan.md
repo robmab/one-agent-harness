@@ -6,6 +6,8 @@ Detail of the "Plan" branch of `prepare`. Read it when the zone is expensive or 
 
 The project's shared components and a similar screen. Reuse before creating.
 
+**In a fix, read the whole flow first:** who calls what you're going to touch and with what data, back to the source. The plan cites what you found (file and function) and, if the ticket numbers its points, their number (in a real session a plan with the wrong point and a false premise cost two rounds).
+
 ## 2. Write the plan, 10 to 20 lines and no code
 
 ```
@@ -24,11 +26,13 @@ RISKS: <which other screen it may break>
 WAY BACK: <only if irreversible: how it's undone and what the user runs>
 ```
 
-Each step has to be checkable (the sensor, the screen, a query), with no "we'll see".
+Show it as a Markdown list, not inside a code block (in OpenCode the block gets cut). Each step has to be checkable (the sensor, the screen, a query), with no "we'll see".
 
 ## 3. Check it against the project
 
 Does it reuse shared components?; cache-busting of every CSS or JS touched; visible text translatable; the endpoint's permission, the same as its screen's; a migration if there is new data; empty, loading and error states; mobile. <!-- TUNE: what else usually gets forgotten in your project. -->
+
+**If the change blocks traffic** (an IP or header filter, a global permission, a middleware): first list who calls from outside (a report server, webhooks, payment gateways, integrations, monitoring) and ship it first in observe mode (in a real session a filter took down every PDF: the report server wasn't on the list).
 
 ## 4. Check it against the request
 

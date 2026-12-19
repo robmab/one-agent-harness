@@ -45,6 +45,8 @@ Look in these places (from `retro`, by Matt Pocock), each one only if the sessio
 
 With the earlier retros: a piece that comes out **"Did nothing" or "Got in the way" in 3 or more in a row** is proposed as an **experiment** ("a week without X, then compare"), not as a conclusion; "Complied" doesn't count towards that. One that keeps coming out **"Missing"** points at its description or its router row.
 
+**Experiments in progress** (what's missing because of one isn't "Missing"): <!-- TUNE: what, since when, what's measured and when it's decided; empty = none -->
+
 A reviewer axis with **✗ in 3 retros** (or **—** almost always, in sessions where it applied) is proposed as an experiment: move **only that axis** to its own subagent, not all six.
 
 ## 5. Return this

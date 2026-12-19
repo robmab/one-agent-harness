@@ -406,9 +406,19 @@ def sessions_opencode(repo):
 def read_opencode(s, tl):
     db, sid = s
     con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
-    for kind, ts, data in con.execute(
-            'select type, time_created, data from session_message where session_id = ? order by seq', (sid,)):
+    # las versiones nuevas guardan el contenido en session_part y dejan content vacío: el resumen daba 0 llamadas
+    parts = {}
+    try:
+        for mid, data in con.execute("select message_id, data from session_part where session_id = ?"
+                                     " and type in ('text', 'tool') order by ordinal", (sid,)):
+            parts.setdefault(mid, []).append(json.loads(data))
+    except sqlite3.OperationalError:
+        pass   # las versiones antiguas no tienen session_part
+    for mid, kind, ts, data in con.execute(
+            'select id, type, time_created, data from session_message where session_id = ? order by seq', (sid,)):
         d = json.loads(data)
+        if not d.get('content') and mid in parts:
+            d['content'] = parts[mid]
         if kind == 'user':
             tl.user(ts, d.get('text', ''))
         elif kind == 'assistant':

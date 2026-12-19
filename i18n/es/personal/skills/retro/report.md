@@ -45,6 +45,8 @@ Busca en estos sitios (de `retro`, de Matt Pocock), cada uno solo si la sesión 
 
 Con los repasos anteriores: una pieza que sale **"No hizo nada" o "Estorbó" en 3 o más seguidos** se propone como **experimento** ("una semana sin X, y comparar"), no como conclusión; "Cumplida" no cuenta para eso. Una que sale **"Faltó"** varias veces apunta a su descripción o a su fila del router.
 
+**Experimentos en curso** (lo que falte por uno no es "Faltó"): <!-- TUNE: qué, desde cuándo, qué se mide y cuándo se decide; vacío = ninguno -->
+
 Un eje del revisor con **✗ en 3 repasos** (o con **—** casi siempre, en sesiones donde tocaba) se propone como experimento: sacar **solo ese eje** a un subagente propio, no los seis.
 
 ## 5. Devuelve esto

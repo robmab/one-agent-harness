@@ -246,6 +246,12 @@ def selftest():
     return 1 if failures else 0
 
 
+def untracked(root):
+    """New files git doesn't follow yet (no __pycache__)."""
+    res = subprocess.run(['git', '-C', root, 'ls-files', '--others', '--exclude-standard'], capture_output=True, text=True)
+    return [f for f in res.stdout.splitlines() if f and '__pycache__' not in f]
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding='utf-8')
@@ -264,6 +270,10 @@ def main():
     files = [f for f in candidates if f.endswith(EXTENSIONS) and relevant(f)]
     # say what was skipped, other file types too: "nothing to check" isn't the same as "it's fine"
     skipped = [os.path.relpath(f, root) for f in candidates if f not in files]
+    # a check that writes into the repo leaves files behind (in a real session, "done" with them still in the tree)
+    new = [] if args else untracked(root)
+    if new:
+        print('New, not git-added: ' + ', '.join(new) + '. If they come from a test, delete them; if they belong to the change, tell the user.')
     if not files:
         print('Nothing to check (no code file changed).')
         if skipped:

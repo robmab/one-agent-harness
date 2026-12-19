@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "Before saying something is done, fixed or working, run the check and show the result; if it can't be checked, say so. Use when: you're about to finish a task, say a bug is fixed or that something passes, say something is already done, already exists or is already in production, or before a commit or PR."
+description: "Before saying something is done, fixed or working, run the check and show the result; if it can't be checked, say so. Use when: you're about to finish a task, say a bug is fixed or that something passes, say something is already done, already exists or is already in production, say a bug doesn't reproduce or that a text is a verbatim copy of a source, or before a commit or PR."
 ---
 
 # Verify before done
@@ -36,6 +36,13 @@ description: "Before saying something is done, fixed or working, run the check a
 | A subagent did it | look at the `git diff` yourself | trusting its report |
 | It does what was asked | reread the request point by point | it compiling |
 | Something is "already there", even in production | `git branch -a --contains <sha>`: say which branch | the commit on your branch |
+| It doesn't reproduce | the ticket's steps with its user or role, its screen and its data, and what you see; if you can't log in with that profile, say so | trying another profile and ruling it out |
+| A text copied from a source ("verbatim", "don't change a comma") | a diff against the source; the text is pasted, not rewritten | rereading it |
+| Your check writes into the repo (an import, a script that generates files) | `git status --short` and delete what it created | "done, only in the local database" with the leftovers in the tree |
+| There was a plan with its list of checks | go through all of it, the original symptom first; the ones you can't, under "Not checked" | checking what's visible |
+| The user ran the check | it doesn't count as yours: ask them for the request and the response, or repeat it yourself | "since it stopped giving 403, it's validated" |
+| You say you didn't do something (didn't send, didn't save, didn't touch) | reread your calls and their output (and Network if it was in the browser) | "without clicking Send" after a `submit()` |
+| A new guard (a block, a permission, a validation) | try it also with the case that must keep passing, with real data | checks with fake objects (in a real session it blocked every row it had to let through) |
 | <!-- TUNE: lint, build, migrations, translations… --> | | |
 
 **Careful:** touching the database or a shared environment is valid evidence, but **ask first**.

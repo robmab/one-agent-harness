@@ -20,6 +20,10 @@ Also a command that prints the password or compares it with a text (print(url.pa
 in a real session a script reading the connection left it in the log that way.
 And writing, with the file tools, under a path in FORBIDDEN_PATHS (empty by default): what has no way back,
 like a team's docs outside git. In a real session the agent edited one by mistake.
+And git: add, commit and push (and touching branches) unless the user has just asked in those words ("do the
+commit", "haz el commit"). In a real session the agent pushed after "do the pull" and committed after "code +
+commit", which meant the message. With no log, no permission. And, in OpenCode, editing a project file with ⚪
+in the session's title (the plan, waiting for the yes): check.py's warning only arrived after the write.
 """
 import json
 import os
@@ -89,18 +93,26 @@ def opencode_messages(sid):
         return []
     con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
     try:
-        rows = con.execute('select type, data from session_message where session_id = ? order by seq', (sid,)).fetchall()
+        rows = con.execute('select id, type, data from session_message where session_id = ? order by seq', (sid,)).fetchall()
+        parts = {}
+        try:
+            # newer versions keep the calls in session_part, with content empty
+            for mid, data in con.execute("select message_id, data from session_part where session_id = ? and type = 'tool'"
+                                         " and json_extract(data, '$.name') = 'question' order by ordinal", (sid,)):
+                parts.setdefault(mid, []).append(json.loads(data))
+        except sqlite3.OperationalError:
+            pass   # older versions have no session_part
     except sqlite3.Error:
         return []
     finally:
         con.close()
     messages = []
-    for kind, data in rows:
+    for mid, kind, data in rows:
         d = json.loads(data)
         if kind == 'user':
             messages.append(d.get('text') or '')
         elif kind == 'assistant' and messages:
-            for c in d.get('content') or []:
+            for c in d.get('content') or parts.get(mid, []):
                 if isinstance(c, dict) and c.get('type') == 'tool' and c.get('name') == 'question':
                     st = c.get('state') or {}   # the result, in output or (newer versions) in content parts
                     messages[-1] += '\n' + (st.get('output') or ' '.join(
@@ -153,6 +165,79 @@ def forbidden_path(event, paths=None):
     return path.rsplit('/', 1)[-1] if any(p in path for p in (FORBIDDEN_PATHS if paths is None else paths)) else None
 
 
+# git: in a real session, `git push` after "do the pull", and `git add` + `git commit` after "code + commit" (it meant the message)
+GIT = re.compile(r'\bgit\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
+                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b([^;&|\n]*)', re.I)
+# the request, in English or Spanish: "do the commit", "haz el commit"; "give me the commit message" is not one
+ASKS_COMMIT = re.compile(r'\b(?:do|make|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bcommit'
+                         r'|\bgo ahead and commit|\bcommitea|\bgit (?:add|commit)\b', re.I)
+ASKS_PUSH = re.compile(r'\b(?:do|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!message|mensaje)[^.\n?]){0,25}\bpush'
+                       r'|\bgo ahead and push|\bpush (?:it|them|this) (?:to|up)\b|\bpush the changes\b|\bpushea|\bgit push\b'
+                       r'|\bs[uú]b(?:e|ir)\w*\b(?:(?!mensaje|message)[^.\n?]){0,30}\b(?:repo|remoto|github|gitlab|origin)\b', re.I)
+ASKS_BRANCH = re.compile(r'\b(?:reset|rebase|merge|cherry|checkout|switch|branch|rama|tag|revert|undo|revi[eé]rt|desh[aá]z|deshacer)', re.I)
+NOTICE_GIT = ('guard: blocked, {what}: git belongs to the user. Give them the commit message and let them run it; it only '
+              'runs if they have just asked for it in those words ("do the commit", "do the push").')
+# OpenCode: the plan waiting for the user's yes (⚪ in the title); check.py's warning arrived after the write
+OPENCODE_WRITES = ('write', 'edit', 'multiedit', 'patch', 'apply_patch')
+NOTICE_WAITING = ('guard: blocked, editing {what} with ⚪ in the title: you are waiting for the user\'s yes to the plan. If '
+                  'they gave it, change the ⚪ to 🔵 (rename the session) and retry; if not, wait. Test scripts go in the temp folder.')
+
+
+def git_unasked(event, last=None):
+    """The git command that touches the repo (add, commit, push, branches) without the user asking; with no log, too."""
+    command = args(event).get('command')
+    if not isinstance(command, str):
+        return None
+    touching = []
+    for verb, rest in GIT.findall(command):
+        verb = verb.lower()
+        if verb == 'branch' and not re.search(r'\s-[dDmMcCf]\b|--(?:delete|move|copy|force)\b', rest):
+            continue   # listing, or --contains: the router asks for it
+        if verb == 'checkout' and re.search(r'(?:^|\s)--(?:\s|$)', rest):
+            continue   # undoing a file, not switching branches
+        if verb == 'tag' and re.match(r'\s*(?:$|-l\b|--list\b)', rest):
+            continue
+        touching.append(verb)
+    if not touching:
+        return None
+    last = (users_last(event) if last is None else last) or ''
+    for verb in touching:
+        allowed = ASKS_COMMIT if verb in ('add', 'commit') else ASKS_PUSH if verb == 'push' else ASKS_BRANCH
+        # asking for the push ("push it to the repo") already brings the add and the commit
+        if not allowed.search(last) and not (verb in ('add', 'commit') and ASKS_PUSH.search(last)):
+            return f'git {verb}'
+    return None
+
+
+def opencode_title(sid):
+    db = os.path.expanduser('~/.local/share/opencode/opencode.db')
+    if not os.path.exists(db):
+        return ''
+    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
+    try:
+        row = con.execute('select title from session_v2 where id = ?', (sid,)).fetchone()
+    except sqlite3.Error:
+        return ''
+    finally:
+        con.close()
+    return (row[0] or '') if row else ''
+
+
+def waiting_edit(event, title=None):
+    """The file, if a project file (not a temp one) is about to be edited with ⚪ in OpenCode's title."""
+    if not event.get('opencode_session') or tool(event) not in OPENCODE_WRITES:
+        return None
+    t = args(event)
+    path = t.get('filePath') or t.get('file_path') or t.get('path') or ''
+    if not isinstance(path, str) or not path:
+        return None
+    path = '/' + path.replace('\\', '/').lower()
+    if any(p in path for p in ('/temp/', '/tmp/')):
+        return None
+    title = opencode_title(event['opencode_session']) if title is None else title
+    return path.rsplit('/', 1)[-1] if title.startswith('⚪') else None
+
+
 def too_early(event, last=None):
     what = 'launching the reviewer' if is_reviewer(event) else 'asking about the retro' if is_retro_question(event) else None
     if not what or os.environ.get('HARNESS_UNATTENDED') == '1':   # a factory session: the task says when to close
@@ -167,8 +252,11 @@ def hook_mode():
     except ValueError:
         return 0
     early, path = too_early(event), forbidden_path(event)
+    waiting = None if early or path else waiting_edit(event)
+    git = None if early or path or waiting else git_unasked(event)
     notice = (NOTICE if blocked(event) else NOTICE_CLOSE.format(what=early) if early else
-              NOTICE_PATH.format(what=path) if path else None)
+              NOTICE_PATH.format(what=path) if path else NOTICE_WAITING.format(what=waiting) if waiting else
+              NOTICE_GIT.format(what=git) if git else None)
     if notice:
         print(notice, file=sys.stderr)
         # 2 blocks in both: Claude passes stderr to the model; Copilot CLI, the permissionDecisionReason
@@ -219,7 +307,40 @@ def selftest():
     ]
     failures += [f'path {i}: expected {"block" if expect else "pass"}' for i, (e, expect) in enumerate(paths, 1)
                  if bool(forbidden_path(e, ('/docs/team/',))) != expect]
-    print('\n'.join(failures) if failures else f'selftest OK: {len(cases) + len(close) + len(paths) + 1} cases')
+    # ⚪ in OpenCode: (event, title, does it block?)
+    oc = lambda path, name='edit': {'tool_name': name, 'opencode_session': 's', 'tool_input': {'filePath': path}}
+    waiting = [
+        (oc(r'C:\repo\src\a.py'), '⚪ 1234 · Search', True),
+        (oc(r'C:\repo\src\a.py'), '1234 · Search', False),
+        (oc(r'D:\Temp\test.py', 'write'), '⚪ 1234 · Search', False),
+        (oc(r'C:\repo\src\a.py', 'read'), '⚪ 1234 · Search', False),
+        ({'tool_name': 'Edit', 'tool_input': {'file_path': r'C:\repo\a.py'}}, '⚪ x', False),   # Claude: no title to read
+    ]
+    failures += [f'waiting {i}: expected {"block" if expect else "pass"}' for i, (e, title, expect) in enumerate(waiting, 1)
+                 if bool(waiting_edit(e, title)) != expect]
+    # git: (command, the user's last words, does it block?); '' is no log
+    git = [
+        ('git push origin main', 'do the pull', True),
+        ('git pull', 'do the pull', False),
+        ('git add . ; git commit -m "x"', 'as we found more cases, code + commit', True),
+        ('git -C sub commit -m x', 'do the commit in both repos', False),
+        ('git commit -m x', 'hazme commit en los dos repos', False),
+        ('git reset HEAD~1', "don't commit it yourself, revert it", False),
+        ('git commit -m x', 'give me the commit message', True),
+        ('git push', "give me the message, I'll push it myself", True),
+        ('git status --short; git diff --stat', 'and this?', False),
+        ('git branch --contains abc123', 'where is it?', False),
+        ('git checkout -- src/a.py', 'leave that file as it was', False),
+        ('git checkout main', 'look at this', True),
+        ('git commit -m x', '', True),
+        ('git log --oneline -5', '', False),
+        ('git add -A; git commit -m x; git push', 'push the changes, please', False),
+        ('git commit -m x', 'súbelo al repo', False),
+    ]
+    failures += [f'git {i}: expected {"block" if expect else "pass"}' for i, (c, last, expect) in enumerate(git, 1)
+                 if bool(git_unasked({'tool_input': {'command': c}}, last)) != expect]
+    total = len(cases) + len(close) + len(paths) + len(waiting) + len(git) + 1
+    print('\n'.join(failures) if failures else f'selftest OK: {total} cases')
     return 1 if failures else 0
 
 

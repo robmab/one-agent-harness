@@ -246,6 +246,12 @@ def selftest():
     return 1 if failures else 0
 
 
+def untracked(root):
+    """Los ficheros nuevos que git aún no sigue (sin __pycache__)."""
+    res = subprocess.run(['git', '-C', root, 'ls-files', '--others', '--exclude-standard'], capture_output=True, text=True)
+    return [f for f in res.stdout.splitlines() if f and '__pycache__' not in f]
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding='utf-8')
@@ -264,6 +270,10 @@ def main():
     files = [f for f in candidates if f.endswith(EXTENSIONS) and relevant(f)]
     # di lo que se ha saltado, también otros tipos: "nada que comprobar" no es lo mismo que "está bien"
     skipped = [os.path.relpath(f, root) for f in candidates if f not in files]
+    # una prueba que escribe en el repo deja ficheros (en una sesión real, «hecho» con ellos aún en el árbol)
+    new = [] if args else untracked(root)
+    if new:
+        print('Nuevos, sin git add: ' + ', '.join(new) + '. Si son de una prueba, bórralos; si son del cambio, díselo al usuario.')
     if not files:
         print('Nada que comprobar (ningún fichero de código cambiado).')
         if skipped:
