@@ -24,6 +24,8 @@ And git: add, commit and push (and touching branches) unless the user has just a
 commit", "haz el commit"). In a real session the agent pushed after "do the pull" and committed after "code +
 commit", which meant the message. With no log, no permission. And, in OpenCode, editing a project file with ⚪
 in the session's title (the plan, waiting for the yes): check.py's warning only arrived after the write.
+And what can't be undone: git restore, clean, stash drop and checkout -- <file>, and deleting whole folders outside
+temp, caches and build output, unless the user asks. --test also fails if Claude's router goes over ROUTER_MAX.
 """
 import json
 import os
@@ -168,7 +170,7 @@ def forbidden_path(event, paths=None):
 # git: in a real session, `git push` after "do the pull", and `git add` + `git commit` after "code + commit" (it meant the message)
 # only git where a command starts (at the start, after ; && | or inside $( ) and bash -c): a grep or a script with "git commit" in its text doesn't run it
 GIT = re.compile(r'(?:^|[;&|\n(`{]|\$\(|(?<!\S)-c\s+["\'])\s*(?:\w+=\S*\s+)*git\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
-                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b(?!-)([^;&|\n]*)', re.I)   # merge-base only reads
+                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag|restore|clean|stash)\b(?!-)([^;&|\n]*)', re.I)   # merge-base only reads
 # the request, in English or Spanish: "do the commit", "haz el commit"; "give me the commit message" is not one
 # a heredoc's body is text, not commands
 HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)', re.S)
@@ -178,6 +180,11 @@ ASKS_PUSH = re.compile(r'\b(?:do|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!messa
                        r'|\bgo ahead and push|\bpush (?:it|them|this) (?:to|up)\b|\bpush the changes\b|\bpushea|\bgit push\b'
                        r'|\bs[uú]b(?:e|ir)\w*\b(?:(?!mensaje|message)[^.\n?]){0,30}\b(?:repo|remoto|github|gitlab|origin)\b', re.I)
 ASKS_BRANCH = re.compile(r'\b(?:reset|rebase|merge|cherry|checkout|switch|branch|rama|tag|revert|undo|revi[eé]rt|desh[aá]z|deshacer)', re.I)
+# what throws away uncommitted work can't be undone
+ASKS_DISCARD = re.compile(ASKS_BRANCH.pattern + r'|\b(?:discard|delete|remove|clean|drop|restore|stash|rest[aá]ur|desc[aá]rt|b[oó]rr|el[ií]min|l[ií]mpi|qu[ií]t[aeo])'
+                          r'|as it was|como estaba|como antes', re.I)
+NOTICE_DISCARD = ('guard: blocked, {what}: it throws away uncommitted work and there is no way back. If the change is yours, undo it by '
+                  'editing the file; if not, tell the user what would be lost and wait for them to ask ("undo it", "discard it", "delete it").')
 NOTICE_GIT = ('guard: blocked, {what}: git belongs to the user. Give them the commit message and let them run it; it only '
               'runs if they have just asked for it in those words ("do the commit", "do the push").')
 # OpenCode: the plan waiting for the user's yes (⚪ in the title); check.py's warning arrived after the write
@@ -186,29 +193,73 @@ NOTICE_WAITING = ('guard: blocked, editing {what} with ⚪ in the title: you are
                   'they gave it, change the ⚪ to 🔵 (rename the session) and retry; if not, wait. Test scripts go in the temp folder.')
 
 
+# the quoted arguments of a search aren't commands: `grep "a|git reset"` was blocked by its own pattern
+SEARCH = re.compile(r'''(?:^|(?<=[;&|\n(]))[ \t]*(?:git[ \t]+)?(?:grep|egrep|rg|findstr|Select-String|sls)\b(?:"[^"\n]*"|'[^'\n]*'|[^;&|\n'"])*''', re.I)
+QUOTED = re.compile(r""""[^"\n]*"|'[^'\n]*'""")
+
+
+def blank_searches(command):
+    """The command without the quoted arguments of its searches; what runs ($( ) or `) stays."""
+    if re.search(r'''\\["']|`["']''', command):   # with escaped quotes there's no telling where each one ends: leave it all
+        return command
+    return SEARCH.sub(lambda m: QUOTED.sub(lambda q: q[0] if '$(' in q[0] or '`' in q[0] else '""', m[0]), command)
+
+
+DISCARDS = ('restore', 'clean', 'stash', 'checkout --')
+
+
 def git_unasked(event, last=None):
     """The git command that touches the repo (add, commit, push, branches) without the user asking; with no log, too."""
     command = args(event).get('command')
     if not isinstance(command, str):
         return None
     touching = []
-    for verb, rest in GIT.findall(HEREDOC.sub('\n', command)):
+    for verb, rest in GIT.findall(blank_searches(HEREDOC.sub('\n', command))):
         verb = verb.lower()
         if verb == 'branch' and not re.search(r'\s-[dDmMcCf]\b|--(?:delete|move|copy|force)\b', rest):
             continue   # listing, or --contains: the router asks for it
         if verb == 'checkout' and re.search(r'(?:^|\s)--(?:\s|$)', rest):
-            continue   # undoing a file, not switching branches
+            verb = 'checkout --'   # undoing a file, not switching branches
         if verb == 'tag' and re.match(r'\s*(?:$|-l\b|--list\b)', rest):
             continue
+        if (verb == 'stash' and not re.match(r'\s+(?:drop|clear)\b', rest)
+                or verb == 'clean' and re.search(r'\s(?:-[a-z]*n[a-z]*|--dry-run)(?!\S)', rest)
+                or verb == 'restore' and re.search(r'\s(?:--staged|-S)\b', rest) and not re.search(r'\s(?:--worktree|-W)\b', rest)):
+            continue   # storing, a dry run or unstaging: nothing is lost
         touching.append(verb)
     if not touching:
         return None
     last = (users_last(event) if last is None else last) or ''
     for verb in touching:
-        allowed = ASKS_COMMIT if verb in ('add', 'commit') else ASKS_PUSH if verb == 'push' else ASKS_BRANCH
+        allowed = (ASKS_COMMIT if verb in ('add', 'commit') else ASKS_PUSH if verb == 'push' else
+                   ASKS_DISCARD if verb in DISCARDS else ASKS_BRANCH)
         # asking for the push ("push it to the repo") already brings the add and the commit
         if not allowed.search(last) and not (verb in ('add', 'commit') and ASKS_PUSH.search(last)):
             return f'git {verb}'
+    return None
+
+
+# deleting whole folders: temp, caches and build output are fine; the rest, if the user asks
+DELETES = re.compile(r'(?:^|[;&|\n(`{]|\$\()\s*(?:sudo\s+)?(?:rm|Remove-Item|ri|rd|rmdir|del)\b([^;&|\n]*)', re.I)
+RECURSIVE = re.compile(r'(?<!\S)(?:-[rfvid]*r[rfvid]*(?!\w)|-rec\w*|--recursive|/s)(?!\w)', re.I)
+DISPOSABLE = re.compile(r'(?<![a-z])te?mp(?![a-z])|scratchpad|__pycache__|\.pytest_cache|\.cache|node_modules|(?:^|[\\/])(?:dist|build|coverage)[\\/]?$', re.I)
+TO_TEMP = re.compile(r'\b(?:cd|pushd|Set-Location|Push-Location)\s+\S*(?:(?<![a-z])te?mp(?![a-z])|scratchpad)', re.I)
+
+
+def folder_delete(event, last=None):
+    """A recursive delete outside temp folders without the user asking. A variable ($x) could be anything: it passes."""
+    command = args(event).get('command')
+    if not isinstance(command, str):
+        return None
+    command = blank_searches(HEREDOC.sub('\n', command))
+    for rest in DELETES.findall(command):
+        if not RECURSIVE.search(rest):
+            continue
+        targets = [p.strip('"\'') for p in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', re.sub(r'\d?>\S*', '', rest)) if not re.match(r'-|/[sq]$', p, re.I)]
+        serious = [p for p in targets if not DISPOSABLE.search(p) and (not p.startswith('$') or re.match(r'\$(?:HOME|env:USERPROFILE)', p, re.I))]
+        if serious and not TO_TEMP.search(command):
+            last = users_last(event) if last is None else last
+            return None if ASKS_DISCARD.search(last or '') else f'deleting the whole {serious[0]}'
     return None
 
 
@@ -257,16 +308,20 @@ def hook_mode():
         return 0
     early, path = too_early(event), forbidden_path(event)
     waiting = None if early or path else waiting_edit(event)
-    git = None if early or path or waiting else git_unasked(event)
+    git = None if early or path or waiting else git_unasked(event) or folder_delete(event)
     notice = (NOTICE if blocked(event) else NOTICE_CLOSE.format(what=early) if early else
               NOTICE_PATH.format(what=path) if path else NOTICE_WAITING.format(what=waiting) if waiting else
-              NOTICE_GIT.format(what=git) if git else None)
+              (NOTICE_GIT if git.startswith('git ') and git[4:] not in DISCARDS else NOTICE_DISCARD).format(what=git) if git else None)
     if notice:
         print(notice, file=sys.stderr)
         # 2 blocks in both: Claude passes stderr to the model; Copilot CLI, the permissionDecisionReason
         print(json.dumps({'permissionDecision': 'deny', 'permissionDecisionReason': notice}))
         return 2
     return 0
+
+
+ROUTER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), 'claude', 'CLAUDE.md')
+ROUTER_MAX = 9000   # Claude Code cuts what a hook injects at 10,000 characters
 
 
 def selftest():
@@ -343,16 +398,52 @@ def selftest():
         ('grep -n "git commit -m x" guard.py', '', False),   # a grep's text doesn't run
         ("py -3 -c \"print('git push origin main')\"", '', False),
         ("py -3 - <<'EOF'\ncases = [\n    ('git commit -m x', True),\n]\nEOF\necho end", '', False),
+        ('grep -n "git push \\*\\|git reset --hard\\|rm -rf" opencode.jsonc', '', False),
+        ('Select-String -Pattern "push|git reset" a.md', '', False),
+        ("cd x && rg 'a;git commit' .", '', False),
+        ('grep x f | git push', '', True),
+        ('grep "x" f && git push', '', True),
+        ('grep "$(git push)" f', '', True),
+        ('powershell -Command "cd x; git push"', '', True),
+        ('grep don\\\'t f; git push; echo \\\'', '', True),
+        ('Select-String "a\\" f; git push; echo "x"', '', True),
         ('cd repo && git commit -m x', '', True),
         ('GIT_CONFIG_COUNT=1 git push', '', True),
         ('(cd repo; git push)', '', True),
         ('bash -c "git push"', '', True),
         ('git add -A; git commit -m x; git push', 'push the changes, please', False),
         ('git commit -m x', 'súbelo al repo', False),
+        ('git checkout -- a.py', 'carry on', True),
+        ('git restore .', 'carry on', True),
+        ('git restore a.py', 'discard that change', False),
+        ('git restore --staged a.py', '', False),
+        ('git clean -fd', '', True),
+        ('git clean -nd', '', False),
+        ('git clean -fd', 'clean up the leftovers', False),
+        ('git stash drop', '', True),
+        ('git stash list', '', False),
     ]
     failures += [f'git {i}: expected {"block" if expect else "pass"}' for i, (c, last, expect) in enumerate(git, 1)
                  if bool(git_unasked({'tool_input': {'command': c}}, last)) != expect]
-    total = len(cases) + len(close) + len(paths) + len(waiting) + len(git) + 1
+    deletes = [
+        ('rm -rf src', '', True),
+        ('rm -rf src', 'delete that folder', False),
+        ('rm -rf dist', '', False),
+        ('Remove-Item -Recurse -Force src', '', True),
+        ('Remove-Item -Force src\\a.pyc', '', False),
+        ('rm -rf src/templates', '', True),   # "temp" isn't "templates"
+        ('Remove-Item -Recurse $env:TEMP\\x', '', False),
+        ('rm -r "$S/x"', '', False),
+        ('cd /tmp/x && rm -rf out', '', False),
+        ('rm a.txt', '', False),
+        ('grep "x; rm -rf src" f', '', False),
+    ]
+    failures += [f'delete {i}: expected {"block" if expect else "pass"}' for i, (c, last, expect) in enumerate(deletes, 1)
+                 if bool(folder_delete({'tool_input': {'command': c}}, last)) != expect]
+    with open(ROUTER, encoding='utf-8') as f:
+        size = len(f.read())
+    failures += [] if size <= ROUTER_MAX else [f'claude/CLAUDE.md is {size} characters ({ROUTER_MAX} max): at 10,000 Claude only gets a preview. Move detail to a skill or closing.md']
+    total = len(cases) + len(close) + len(paths) + len(waiting) + len(git) + len(deletes) + 2
     print('\n'.join(failures) if failures else f'selftest OK: {total} cases')
     return 1 if failures else 0
 

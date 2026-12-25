@@ -57,7 +57,7 @@ one-agent-harness\
    ├─ checklists\security.md             ADJUST    read only by the reviewer (axis 3); outside every catalogue
    ├─ scripts\check.py                   ADJUST    sensor: MARKER, PROJECT_PYTHON and RULES; changed lines only
    ├─ scripts\read_session.py            READY     turns a Claude, Copilot, OpenCode or DSH session into a timeline (for retro; --session, --since, --list)
-   ├─ scripts\guard.py                   READY     guard: blocks a URL with user:password@ in commands and writes, a command that prints the password, the reviewer or retro question before the close, and writes under FORBIDDEN_PATHS (--test)
+   ├─ scripts\guard.py                   READY     guard: blocks a URL with user:password@ in commands and writes, a command that prints the password, the reviewer or retro question before the close, writes under FORBIDDEN_PATHS, git you didn't ask for, and what throws away uncommitted work (--test, which also caps the router's size)
    ├─ retros\                            the retro reports, dated: the history that shows trends
    ├─ hooks\hooks.json                   READY     PreToolUse: guard.py before every command, write, subagent or question · PostToolUse: check.py after every edit
    ├─ domain.md                          FILL-IN   business rules the model can't guess: read before investigating

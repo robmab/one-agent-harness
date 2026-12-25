@@ -173,6 +173,8 @@ New-Item -ItemType Junction -Path "$a\claude\plugins\<project>" -Target "$a\pers
 
 Mind the slashes: in `"path"` they're **double** (`C:\\path\\to\\harness\\claude`) because it's JSON; in the hook's `cat` they're **forward** (`C:/path/to/harness/claude/CLAUDE.md`) because Git Bash runs it.
 
+**Keep `claude/CLAUDE.md` under 9,000 characters:** Claude Code cuts what a hook injects at 10,000 and only passes a 2,000-character preview, without an error. `py -3 personal/scripts/guard.py --test` fails if it goes over. For each rule you add, see which one can go or fits in a skill.
+
 The sensor hook doesn't go here: the plugin brings it (`personal\hooks\hooks.json`).
 
 ### A.4 Wire up Copilot (for each user)

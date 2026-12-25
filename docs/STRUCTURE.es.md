@@ -57,7 +57,7 @@ one-agent-harness\
    ├─ checklists\security.md             ADJUST    la lee solo el revisor (eje 3); fuera de cualquier catálogo
    ├─ scripts\check.py                   ADJUST    sensor: MARKER, PROJECT_PYTHON y RULES; solo líneas cambiadas
    ├─ scripts\read_session.py            READY     pasa una sesión de Claude, Copilot, OpenCode o DSH a línea de tiempo (para retro; --session, --since, --list)
-   ├─ scripts\guard.py                   READY     guarda: bloquea una URL con usuario:contraseña@ en órdenes y escrituras, una orden que imprime la contraseña, el revisor o la pregunta del repaso antes del cierre, y escribir en FORBIDDEN_PATHS (--test)
+   ├─ scripts\guard.py                   READY     guarda: bloquea una URL con usuario:contraseña@ en órdenes y escrituras, una orden que imprime la contraseña, el revisor o la pregunta del repaso antes del cierre, escribir en FORBIDDEN_PATHS, el git que no has pedido y lo que tira cambios sin commitear (--test, que también limita el tamaño del router)
    ├─ retros\                            los informes de retro, con fecha: el histórico que deja ver tendencias
    ├─ hooks\hooks.json                   READY     PreToolUse: guard.py antes de cada orden, escritura, subagente o pregunta · PostToolUse: check.py tras cada edición
    ├─ domain.md                          FILL-IN   reglas de negocio que el modelo no puede adivinar: se lee antes de investigar

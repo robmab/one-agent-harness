@@ -173,6 +173,8 @@ New-Item -ItemType Junction -Path "$a\claude\plugins\<project>" -Target "$a\pers
 
 Ojo con las barras: en `"path"` van **dobles** (`C:\\ruta\\al\\harness\\claude`), porque es JSON; en el `cat` del hook van **normales** (`C:/ruta/al/harness/claude/CLAUDE.md`), porque lo ejecuta Git Bash.
 
+**Que `claude/CLAUDE.md` no pase de 9.000 caracteres:** Claude Code corta a 10.000 lo que mete un hook y solo pasa un avance de 2.000, sin dar error. `py -3 personal/scripts/guard.py --test` falla si se pasa. Por cada regla que añadas, mira cuál sobra o cabe en una skill.
+
 El hook del sensor no va aquí: lo trae el propio plugin (`personal\hooks\hooks.json`).
 
 ### A.4 Conectar Copilot (en cada usuario)

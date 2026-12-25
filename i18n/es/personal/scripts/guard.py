@@ -24,6 +24,8 @@ Y git: add, commit y push (y tocar ramas) salvo que el usuario lo acabe de pedir
 commit», "do the commit"). En una sesión real el agente hizo push tras «haz el pull» y commit tras «código +
 commit», que era el mensaje. Sin log, sin permiso. Y, en OpenCode, editar un fichero del proyecto con ⚪ en el
 título de la sesión (el plan, esperando el sí): el aviso de check.py solo llegaba después de escribir.
+Y lo que no tiene vuelta atrás: git restore, clean, stash drop y checkout -- <fichero>, y borrar carpetas enteras fuera de
+temporales, cachés y lo del build, salvo que el usuario lo pida. --test también falla si el router de Claude pasa de ROUTER_MAX.
 """
 import json
 import os
@@ -168,7 +170,7 @@ def forbidden_path(entrada, rutas=None):
 # git: en una sesión real, `git push` tras «haz el pull», y `git add` + `git commit` tras «código + commit» (era el mensaje)
 # solo git en posición de orden (al principio, tras ; && | o dentro de $( ) y bash -c): un grep o un script con «git commit» en el texto no lo ejecuta
 GIT = re.compile(r'(?:^|[;&|\n(`{]|\$\(|(?<!\S)-c\s+["\'])\s*(?:\w+=\S*\s+)*git\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
-                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b(?!-)([^;&|\n]*)', re.I)   # merge-base solo lee
+                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag|restore|clean|stash)\b(?!-)([^;&|\n]*)', re.I)   # merge-base solo lee
 # la petición, en español o en inglés: «haz el commit», "do the commit"; «dame el mensaje de commit» no lo es
 # el cuerpo de un heredoc es texto, no órdenes
 HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)', re.S)
@@ -178,6 +180,11 @@ ASKS_PUSH = re.compile(r'\b(?:do|run|haz|hazme|hazlo|lanza|ejecuta)\b(?:(?!messa
                        r'|\bgo ahead and push|\bpush (?:it|them|this) (?:to|up)\b|\bpush the changes\b|\bpushea|\bgit push\b'
                        r'|\bs[uú]b(?:e|ir)\w*\b(?:(?!mensaje|message)[^.\n?]){0,30}\b(?:repo|remoto|github|gitlab|origin)\b', re.I)
 ASKS_BRANCH = re.compile(r'\b(?:reset|rebase|merge|cherry|checkout|switch|branch|rama|tag|revert|undo|revi[eé]rt|desh[aá]z|deshacer)', re.I)
+# lo que tira cambios sin commitear no tiene vuelta atrás
+ASKS_DISCARD = re.compile(ASKS_BRANCH.pattern + r'|\b(?:discard|delete|remove|clean|drop|restore|stash|rest[aá]ur|desc[aá]rt|b[oó]rr|el[ií]min|l[ií]mpi|qu[ií]t[aeo])'
+                          r'|as it was|como estaba|como antes', re.I)
+AVISO_DESCARTE = ('guard: bloqueado, {que}: tira cambios sin commitear y no hay vuelta atrás. Si el cambio es tuyo, deshazlo editando '
+                  'el fichero; si no, di qué se perdería y espera a que el usuario lo pida («deshazlo», «descártalo», «bórralo»).')
 AVISO_GIT = ('guard: bloqueado, {que}: Git es del usuario. Pásale el mensaje de commit y que lo ejecute él; solo se '
              'ejecuta si te lo acaba de pedir con esas palabras («haz el commit», «haz el push»).')
 # OpenCode: el plan esperando el sí del usuario (⚪ en el título); el aviso de check.py llegaba después de escribir
@@ -186,29 +193,73 @@ AVISO_ESPERA = ('guard: bloqueado, editar {que} con ⚪ en el título: estás es
                 'lo ha dado, cambia el ⚪ por 🔵 (renombra la sesión) y repite; si no, espera. Los scripts de prueba, en la carpeta temporal.')
 
 
+# lo entrecomillado de una búsqueda no son órdenes: un grep "a|git reset" se bloqueaba por su propio patrón
+SEARCH = re.compile(r'''(?:^|(?<=[;&|\n(]))[ \t]*(?:git[ \t]+)?(?:grep|egrep|rg|findstr|Select-String|sls)\b(?:"[^"\n]*"|'[^'\n]*'|[^;&|\n'"])*''', re.I)
+QUOTED = re.compile(r""""[^"\n]*"|'[^'\n]*'""")
+
+
+def blank_searches(orden):
+    """La orden sin lo que va entre comillas en sus búsquedas; lo que ejecuta ($( ) o `) se queda."""
+    if re.search(r'''\\["']|`["']''', orden):   # con comillas escapadas no se sabe dónde acaba cada una: no se toca nada
+        return orden
+    return SEARCH.sub(lambda m: QUOTED.sub(lambda q: q[0] if '$(' in q[0] or '`' in q[0] else '""', m[0]), orden)
+
+
+DISCARDS = ('restore', 'clean', 'stash', 'checkout --')
+
+
 def git_unasked(entrada, ultimo=None):
     """La orden de git que toca el repo (add, commit, push, ramas) sin que el usuario la pida; sin log, también."""
     orden = args(entrada).get('command')
     if not isinstance(orden, str):
         return None
     tocan = []
-    for verbo, resto in GIT.findall(HEREDOC.sub('\n', orden)):
+    for verbo, resto in GIT.findall(blank_searches(HEREDOC.sub('\n', orden))):
         verbo = verbo.lower()
         if verbo == 'branch' and not re.search(r'\s-[dDmMcCf]\b|--(?:delete|move|copy|force)\b', resto):
             continue   # listar, o --contains: lo pide el router
         if verbo == 'checkout' and re.search(r'(?:^|\s)--(?:\s|$)', resto):
-            continue   # deshacer un fichero, no cambiar de rama
+            verbo = 'checkout --'   # deshacer un fichero, no cambiar de rama
         if verbo == 'tag' and re.match(r'\s*(?:$|-l\b|--list\b)', resto):
             continue
+        if (verbo == 'stash' and not re.match(r'\s+(?:drop|clear)\b', resto)
+                or verbo == 'clean' and re.search(r'\s(?:-[a-z]*n[a-z]*|--dry-run)(?!\S)', resto)
+                or verbo == 'restore' and re.search(r'\s(?:--staged|-S)\b', resto) and not re.search(r'\s(?:--worktree|-W)\b', resto)):
+            continue   # guardar, simular o sacar del índice: no se pierde nada
         tocan.append(verbo)
     if not tocan:
         return None
     ultimo = (users_last(entrada) if ultimo is None else ultimo) or ''
     for verbo in tocan:
-        permiso = ASKS_COMMIT if verbo in ('add', 'commit') else ASKS_PUSH if verbo == 'push' else ASKS_BRANCH
+        permiso = (ASKS_COMMIT if verbo in ('add', 'commit') else ASKS_PUSH if verbo == 'push' else
+                   ASKS_DISCARD if verbo in DISCARDS else ASKS_BRANCH)
         # pedir el push («súbelo al repo») ya trae el add y el commit
         if not permiso.search(ultimo) and not (verbo in ('add', 'commit') and ASKS_PUSH.search(ultimo)):
             return f'git {verbo}'
+    return None
+
+
+# borrar carpetas enteras: temporales, cachés y lo que genera el build, sí; el resto, si el usuario lo pide
+DELETES = re.compile(r'(?:^|[;&|\n(`{]|\$\()\s*(?:sudo\s+)?(?:rm|Remove-Item|ri|rd|rmdir|del)\b([^;&|\n]*)', re.I)
+RECURSIVE = re.compile(r'(?<!\S)(?:-[rfvid]*r[rfvid]*(?!\w)|-rec\w*|--recursive|/s)(?!\w)', re.I)
+DISPOSABLE = re.compile(r'(?<![a-z])te?mp(?![a-z])|scratchpad|__pycache__|\.pytest_cache|\.cache|node_modules|(?:^|[\\/])(?:dist|build|coverage)[\\/]?$', re.I)
+TO_TEMP = re.compile(r'\b(?:cd|pushd|Set-Location|Push-Location)\s+\S*(?:(?<![a-z])te?mp(?![a-z])|scratchpad)', re.I)
+
+
+def folder_delete(entrada, ultimo=None):
+    """Un borrado recursivo fuera de los temporales sin que el usuario lo pida. Una variable ($x) no se sabe qué es: pasa."""
+    orden = args(entrada).get('command')
+    if not isinstance(orden, str):
+        return None
+    orden = blank_searches(HEREDOC.sub('\n', orden))
+    for resto in DELETES.findall(orden):
+        if not RECURSIVE.search(resto):
+            continue
+        rutas = [p.strip('"\'') for p in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', re.sub(r'\d?>\S*', '', resto)) if not re.match(r'-|/[sq]$', p, re.I)]
+        serias = [p for p in rutas if not DISPOSABLE.search(p) and (not p.startswith('$') or re.match(r'\$(?:HOME|env:USERPROFILE)', p, re.I))]
+        if serias and not TO_TEMP.search(orden):
+            ultimo = users_last(entrada) if ultimo is None else ultimo
+            return None if ASKS_DISCARD.search(ultimo or '') else f'borrar entera {serias[0]}'
     return None
 
 
@@ -257,16 +308,20 @@ def hook_mode():
         return 0
     pronto, ruta = too_early(entrada), forbidden_path(entrada)
     espera = None if pronto or ruta else waiting_edit(entrada)
-    git = None if pronto or ruta or espera else git_unasked(entrada)
+    git = None if pronto or ruta or espera else git_unasked(entrada) or folder_delete(entrada)
     aviso = (AVISO if blocked(entrada) else AVISO_CIERRE.format(que=pronto) if pronto else
              AVISO_RUTA.format(que=ruta) if ruta else AVISO_ESPERA.format(que=espera) if espera else
-             AVISO_GIT.format(que=git) if git else None)
+             (AVISO_GIT if git.startswith('git ') and git[4:] not in DISCARDS else AVISO_DESCARTE).format(que=git) if git else None)
     if aviso:
         print(aviso, file=sys.stderr)
         # 2 bloquea en las dos: Claude le pasa al modelo el stderr; Copilot CLI, el permissionDecisionReason
         print(json.dumps({'permissionDecision': 'deny', 'permissionDecisionReason': aviso}, ensure_ascii=False))
         return 2
     return 0
+
+
+ROUTER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), 'claude', 'CLAUDE.md')
+ROUTER_MAX = 9000   # Claude Code corta a 10.000 caracteres lo que mete un hook
 
 
 def selftest():
@@ -343,16 +398,52 @@ def selftest():
         ('grep -n "git commit -m x" guard.py', '', False),   # el texto de un grep no se ejecuta
         ("py -3 -c \"print('git push origin main')\"", '', False),
         ("py -3 - <<'EOF'\ncasos = [\n    ('git commit -m x', True),\n]\nEOF\necho fin", '', False),
+        ('grep -n "git push \\*\\|git reset --hard\\|rm -rf" opencode.jsonc', '', False),
+        ('Select-String -Pattern "push|git reset" a.md', '', False),
+        ("cd x && rg 'a;git commit' .", '', False),
+        ('grep x f | git push', '', True),
+        ('grep "x" f && git push', '', True),
+        ('grep "$(git push)" f', '', True),
+        ('powershell -Command "cd x; git push"', '', True),
+        ('grep don\\\'t f; git push; echo \\\'', '', True),
+        ('Select-String "a\\" f; git push; echo "x"', '', True),
         ('cd repo && git commit -m x', '', True),
         ('GIT_CONFIG_COUNT=1 git push', '', True),
         ('(cd repo; git push)', '', True),
         ('bash -c "git push"', '', True),
         ('git add -A; git commit -m x; git push', 'si quieres pusheame los cambios', False),
         ('git commit -m x', 'puedes subirlo al repo', False),
+        ('git checkout -- a.py', 'sigue con lo otro', True),
+        ('git restore .', 'sigue con lo otro', True),
+        ('git restore a.py', 'descártalo', False),
+        ('git restore --staged a.py', '', False),
+        ('git clean -fd', '', True),
+        ('git clean -nd', '', False),
+        ('git clean -fd', 'límpialo', False),
+        ('git stash drop', '', True),
+        ('git stash list', '', False),
     ]
     fallos += [f'git {i}: esperaba {"bloqueo" if bloquea else "paso"}' for i, (orden, ultimo, bloquea) in enumerate(git, 1)
                if bool(git_unasked({'tool_input': {'command': orden}}, ultimo)) != bloquea]
-    total = len(casos) + len(cierre) + len(rutas) + len(espera) + len(git) + 1
+    borrados = [
+        ('rm -rf src', '', True),
+        ('rm -rf src', 'bórrala', False),
+        ('rm -rf dist', '', False),
+        ('Remove-Item -Recurse -Force src', '', True),
+        ('Remove-Item -Force src\\a.pyc', '', False),
+        ('rm -rf src/templates', '', True),   # «temp» no es «templates»
+        ('Remove-Item -Recurse $env:TEMP\\x', '', False),
+        ('rm -r "$S/x"', '', False),
+        ('cd /tmp/x && rm -rf out', '', False),
+        ('rm a.txt', '', False),
+        ('grep "x; rm -rf src" f', '', False),
+    ]
+    fallos += [f'borrado {i}: esperaba {"bloqueo" if bloquea else "paso"}' for i, (orden, ultimo, bloquea) in enumerate(borrados, 1)
+               if bool(folder_delete({'tool_input': {'command': orden}}, ultimo)) != bloquea]
+    with open(ROUTER, encoding='utf-8') as f:
+        largo = len(f.read())
+    fallos += [] if largo <= ROUTER_MAX else [f'claude/CLAUDE.md tiene {largo} caracteres (tope {ROUTER_MAX}): con 10.000, Claude solo recibe un avance. Pasa detalle a una skill o a closing.md']
+    total = len(casos) + len(cierre) + len(rutas) + len(espera) + len(git) + len(borrados) + 2
     print('\n'.join(fallos) if fallos else f'autoprueba OK: {total} casos')
     return 1 if fallos else 0
 
