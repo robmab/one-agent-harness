@@ -3,7 +3,7 @@
 // Si lo bloquea:
 // - una orden: la cambia por una que solo enseña el aviso y sale con error;
 // - el revisor antes del cierre: el subagente solo contesta con el aviso;
-// - la pregunta del repaso antes del cierre: la pregunta pasa a ser el aviso;
+// - la pregunta del repaso antes del cierre: esa pregunta pasa a ser el aviso; las demás de la llamada siguen;
 // - una escritura (una credencial en el contenido): lanza un error con el aviso.
 // Las rutas de FORBIDDEN_PATHS de guard.py van además en opencode.jsonc como "edit" → "deny".
 import { spawn } from "node:child_process"
@@ -39,7 +39,7 @@ export default {
       if (!aviso) return
       if (COMMANDS.has(t)) event.input = { ...event.input, command: `echo ${quoted(aviso)}; exit 1` }
       else if (t === "subagent") event.input = { ...event.input, prompt: `No hagas nada: contesta solo con este texto, tal cual.\n\n${aviso}` }
-      else if (t === "question") event.input = { ...event.input, questions: [{ question: aviso, header: "guard", options: [{ label: "Entendido", description: "No se lanza" }] }] }
+      else if (t === "question") event.input = { ...event.input, questions: [...(event.input?.questions ?? []).filter((q: any) => !/repaso|\bretro\b/i.test(JSON.stringify(q))), { question: aviso, header: "guard", options: [{ label: "Entendido", description: "No se lanza" }] }] }
       else throw new Error(aviso)
     })
   },

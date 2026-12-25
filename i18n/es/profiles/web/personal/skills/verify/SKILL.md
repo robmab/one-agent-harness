@@ -27,6 +27,7 @@ description: "Antes de decir que algo está hecho, arreglado o que funciona, eje
 | Pasan los tests | <!-- TUNE: comando de tests --> con 0 fallos | "deberían pasar" |
 | La pantalla funciona | cargarla con el server levantado: sin errores en la consola ni peticiones fallidas en Network | que la plantilla compile |
 | Se ve bien (bordes, sombras, solapes) | captura con zoom, en reposo y en el estado tocado (abierto, hover, error) | solo medidas |
+| Algo va encima de otra cosa (un tooltip sobre un modal), o un estado `:hover` o `:disabled` | captura con zoom en ese estado y en su sitio real | el `z-index` o los estilos calculados: en una sesión real decían que iba encima, y no |
 | Un control que no se puede fotografiar (un `<select>` abierto, un valor por defecto) | el DOM (`options`, `selected`, `value`) y la consola limpia | "se ve bien" |
 | Funciona en móvil | la misma pantalla a ancho de móvil (~375px): sin scroll horizontal ni solapes | "es responsive" |
 | El endpoint responde | su respuesta en Network: el estado y el cuerpo esperados | "la pantalla lo enseña" |

@@ -3,7 +3,7 @@
 // If it blocks it:
 // - a command: swapped for one that only prints the notice and exits with an error;
 // - the reviewer before the close: the subagent only answers with the notice;
-// - the retro question before the close: the question becomes the notice;
+// - the retro question before the close: that question becomes the notice; the others in the call go on;
 // - a write (a credential in the content): it throws an error with the notice.
 // The paths in guard.py's FORBIDDEN_PATHS also go in opencode.jsonc as "edit" → "deny".
 import { spawn } from "node:child_process"
@@ -39,7 +39,7 @@ export default {
       if (!notice) return
       if (COMMANDS.has(t)) event.input = { ...event.input, command: `echo ${quoted(notice)}; exit 1` }
       else if (t === "subagent") event.input = { ...event.input, prompt: `Do nothing: answer only with this text, as is.\n\n${notice}` }
-      else if (t === "question") event.input = { ...event.input, questions: [{ question: notice, header: "guard", options: [{ label: "OK", description: "Not launched" }] }] }
+      else if (t === "question") event.input = { ...event.input, questions: [...(event.input?.questions ?? []).filter((q: any) => !/repaso|\bretro\b/i.test(JSON.stringify(q))), { question: notice, header: "guard", options: [{ label: "OK", description: "Not launched" }] }] }
       else throw new Error(notice)
     })
   },

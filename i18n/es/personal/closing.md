@@ -20,6 +20,8 @@ Nada más: ni qué has comprobado, ni dónde tiene que mirar, ni una lista de co
 
 **No lo esperes en bucle** (`Start-Sleep`, `sleep`, listar agentes una y otra vez): si tu herramienta avisa cuando el subagente termina, cierra el turno o sigue con otra cosa y retoma con el aviso. Si se cuelga, dilo y vuelve a lanzarlo con el mismo encargo, sin sustituirlo por una revisión hecha a mano.
 
+**Si el usuario pide solo el mensaje** («pásame el mensaje», «por ahora solo el commit»), a mitad de trabajo o con el revisor en marcha, dáselo en ese momento, sin lanzar el revisor. Debajo, una línea con lo que va sin revisar: «Sin revisar: `x.py`, `y.js`; ¿lo paso ahora o al cerrar?». Al cerrar, el alcance del revisor incluye esos commits. Si su informe llega con el commit ya hecho, los arreglos van en otro commit, con su mensaje: dilo.
+
 ## 2. Lo que encontró, entero
 
 - Corrige lo que sea tuyo y compruébalo de nuevo.
@@ -30,11 +32,12 @@ Nada más: ni qué has comprobado, ni dónde tiene que mirar, ni una lista de co
 - **Si un hallazgo choca con algo que el usuario decidió en la sesión** (un nombre, una ubicación, un enfoque), no se aplica: va a la tabla, junto a lo que decidió, y que elija.
 - **Si un hallazgo se va a otro ticket**, dalo ya redactado en la tabla: título y dos líneas de descripción.
 - **Cuéntale al usuario todos los hallazgos, en una tabla:** hallazgo · gravedad (bloqueante, importante, menor) · estado (arreglado; no, y por qué; ya decidido). Uno por fila, también los que no arreglas y también las **preguntas** (💭) del revisor, con lo que has visto o con "sin mirar". Antes de cerrar, coteja la tabla con el informe del revisor: que no se quede ninguno fuera.
+- **Lo que cambie después de la última pasada del revisor va en la tabla como «sin revisar»**, aunque no venga de un hallazgo, y pregunta si quiere otra pasada. Con algo así, no escribas «sin hallazgos pendientes».
 - **Debajo de la tabla, siempre, la fila "Fuera del alcance (no tocado)"**: lo que se dejó para otro ticket u otro momento, o dijiste que quedaba por hacer, en toda la sesión, no solo lo del revisor (repasa tus mensajes), cada uno con su título y sus dos líneas; o "ninguno".
 
 ## 3. Limpieza
 
-Borra **todos** los scripts temporales que creaste (mejor, en cuanto acaba cada prueba: en una sesión real seguían dos de la anterior), lo que clonaste o copiaste en una carpeta temporal (un repo, un backup), y cualquier dato de prueba que no te hayan pedido conservar (o di cuál queda y cómo quitarlo). **Lo que el usuario te pidió crear se queda** mientras siga probando: para borrarlo, pregúntale antes. Después, `git status --short` (y el de cada repo anidado que hayas tocado) y enséñalo: la lista de lo tocado sale de ahí, no de memoria. Di qué ficheros nuevos quedan sin `git add`. Si hay un fichero que el usuario decidió no cambiar, deshazlo o pregúntale. Si tocaste el router, dile al usuario que reinicie la herramienta (lo carga al arrancar) y que en la próxima sesión `read_session.py --summary` no debe decir que faltan filas. Si hay algo en el índice (`git add`) que no pusiste tú, dilo tal cual, sin adivinar quién fue: el revisor no escribe.
+Borra **todos** los scripts temporales que creaste (mejor, en cuanto acaba cada prueba: en una sesión real seguían dos de la anterior), las capturas, lo que clonaste o copiaste en una carpeta temporal (un repo, un backup), y cualquier dato de prueba que no te hayan pedido conservar (o di cuál queda y cómo quitarlo). **Lo que el usuario te pidió crear se queda** mientras siga probando: para borrarlo, pregúntale antes. Después, `git status --short` (y el de cada repo anidado que hayas tocado) y enséñalo: la lista de lo tocado sale de ahí, no de memoria. Di qué ficheros nuevos quedan sin `git add`. Si hay un fichero que el usuario decidió no cambiar, deshazlo o pregúntale. Si tocaste el router, dile al usuario que reinicie la herramienta (lo carga al arrancar) y que en la próxima sesión `read_session.py --summary` no debe decir que faltan filas. Si hay algo en el índice (`git add`) que no pusiste tú, dilo tal cual, sin adivinar quién fue: el revisor no escribe.
 
 **Debajo, una línea si algo toca zona delicada:** la base de datos (modelos, SQL, migraciones), código compartido, permisos o autenticación, configuración. Por ejemplo: «Mira con calma: `app/models/order.py` (BD)». Es solo un aviso para que sepa dónde mirar: no cambia nada más del cierre. Si no toca nada de eso, no pongas la línea.
 

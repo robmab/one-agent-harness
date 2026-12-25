@@ -20,6 +20,8 @@ Nothing more: not what you checked, not where to look, not a list of things to r
 
 **Don't wait for it in a loop** (`Start-Sleep`, `sleep`, listing agents over and over): if your tool tells you when the subagent finishes, end the turn or get on with something else and pick it up from the notice. If it hangs, say so and launch it again with the same task, without replacing it with a review of your own.
 
+**If the user asks only for the message** ("give me the message", "just the commit for now"), mid-work or with the reviewer running, give it right then, without launching the reviewer. Below it, one line with what goes unreviewed: "Not reviewed: `x.py`, `y.js`; shall I run it now or when closing?". When closing, the reviewer's scope includes those commits. If its report arrives with the commit already made, the fixes go in another commit, with its own message: say so.
+
 ## 2. What it found, all of it
 
 - Fix what's yours and check it again.
@@ -30,11 +32,12 @@ Nothing more: not what you checked, not where to look, not a list of things to r
 - **If a finding clashes with something the user decided in the session** (a name, a location, an approach), don't apply it: it goes to the table, next to what they decided, and they choose.
 - **If a finding goes to another ticket**, give it already written in the table: title and two lines of description.
 - **Tell the user every finding, in a table:** finding · severity (blocking, important, minor) · status (fixed; not, and why; already decided). One per row, the ones you don't fix too, and the reviewer's **questions** (💭) as well, with what you saw or "not looked at". Before closing, check the table against the reviewer's report: none must be left out.
+- **What changes after the reviewer's last pass goes in the table as "not reviewed"**, even if it doesn't come from a finding, and ask whether they want another pass. With something like that, don't write "no findings pending".
 - **Below the table, always, an "Out of scope (not touched)" row**: what was left for another ticket or another time, or you said was still to do, during the whole session, not just the reviewer's (go back over your messages), each with its title and two lines; or "none".
 
 ## 3. Clean-up
 
-Delete **every** temporary script you created (better, as soon as each test ends: in a real session two from the previous one were still there), whatever you cloned or copied into a temp folder (a repo, a backup), and any test data you weren't asked to keep (or say which stays and how to remove it). **What the user asked you to create stays** while they keep testing: to delete it, ask first. Then run `git status --short` (and that of every nested repo you touched) and show it: the list of what you touched comes from there, not from memory. Say which new files are left without `git add`. If a file is one the user decided not to change, undo it or ask. If you touched the router, tell the user to restart the tool (it loads it at start) and that next session `read_session.py --summary` shouldn't report missing rows. If something is in the index (`git add`) that you didn't put there, say so as is, without guessing who did it: the reviewer doesn't write.
+Delete **every** temporary script you created (better, as soon as each test ends: in a real session two from the previous one were still there), the screenshots, whatever you cloned or copied into a temp folder (a repo, a backup), and any test data you weren't asked to keep (or say which stays and how to remove it). **What the user asked you to create stays** while they keep testing: to delete it, ask first. Then run `git status --short` (and that of every nested repo you touched) and show it: the list of what you touched comes from there, not from memory. Say which new files are left without `git add`. If a file is one the user decided not to change, undo it or ask. If you touched the router, tell the user to restart the tool (it loads it at start) and that next session `read_session.py --summary` shouldn't report missing rows. If something is in the index (`git add`) that you didn't put there, say so as is, without guessing who did it: the reviewer doesn't write.
 
 **Below it, one line if something touches a sensitive area:** the database (models, SQL, migrations), shared code, permissions or authentication, configuration. For example: "Look carefully at: `app/models/order.py` (database)". It only tells the user where to look: it changes nothing else in the closing. If nothing like that is touched, leave the line out.
 

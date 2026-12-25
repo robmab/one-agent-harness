@@ -120,11 +120,11 @@ def opencode_messages(sid):
     return messages
 
 
-def users_last(event):
-    """Their last 3 messages and what they answered with the question tool; None if there's no log."""
+def users_last(event, n=3):
+    """Their last n messages and what they answered with the question tool; None if there's no log."""
     if event.get('opencode_session'):   # sent by the guard.ts plugin
         messages = opencode_messages(event['opencode_session'])
-        return '\n'.join(NO_ATTACHMENTS.split(m)[0] for m in messages[-3:]) if messages else None
+        return '\n'.join(NO_ATTACHMENTS.split(m)[0] for m in messages[-n:]) if messages else None
     sid = event.get('sessionId')
     path = event.get('transcript_path') or (sid and os.path.expanduser(f'~/.copilot/session-state/{sid}/events.jsonl'))
     if not path or not os.path.exists(path):
@@ -152,7 +152,7 @@ def users_last(event):
             elif e.get('type') == 'tool.execution_complete' and d.get('toolCallId') in questions and messages:
                 messages[-1] += '\n' + str((d.get('result') or {}).get('content', ''))
     # without the attachments the tool pastes after them (<reminder>…): any word there would count as closing
-    return '\n'.join(NO_ATTACHMENTS.split(m)[0] for m in messages[-3:]) if messages else None
+    return '\n'.join(NO_ATTACHMENTS.split(m)[0] for m in messages[-n:]) if messages else None
 
 
 def forbidden_path(event, paths=None):
@@ -168,7 +168,7 @@ def forbidden_path(event, paths=None):
 # git: in a real session, `git push` after "do the pull", and `git add` + `git commit` after "code + commit" (it meant the message)
 # only git where a command starts (at the start, after ; && | or inside $( ) and bash -c): a grep or a script with "git commit" in its text doesn't run it
 GIT = re.compile(r'(?:^|[;&|\n(`{]|\$\(|(?<!\S)-c\s+["\'])\s*(?:\w+=\S*\s+)*git\b(?:\s+(?:-C\s+(?:"[^"]*"|\'[^\']*\'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+'
-                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b([^;&|\n]*)', re.I)
+                 r'(add|commit|push|rebase|merge|cherry-pick|reset|switch|checkout|branch|tag)\b(?!-)([^;&|\n]*)', re.I)   # merge-base only reads
 # the request, in English or Spanish: "do the commit", "haz el commit"; "give me the commit message" is not one
 # a heredoc's body is text, not commands
 HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)', re.S)
@@ -245,7 +245,8 @@ def too_early(event, last=None):
     what = 'launching the reviewer' if is_reviewer(event) else 'asking about the retro' if is_retro_question(event) else None
     if not what or os.environ.get('HARNESS_UNATTENDED') == '1':   # a factory session: the task says when to close
         return None
-    last = users_last(event) if last is None else last
+    # the retro question comes last, after the reviewer's fixes: the "commit" was 5 messages back in a real session
+    last = users_last(event, 3 if is_reviewer(event) else 8) if last is None else last
     return None if last is None or CLOSING.search(last) else what
 
 
@@ -333,6 +334,8 @@ def selftest():
         ('git push', "give me the message, I'll push it myself", True),
         ('git status --short; git diff --stat', 'and this?', False),
         ('git branch --contains abc123', 'where is it?', False),
+        ('git merge-base --is-ancestor abc HEAD', '', False),   # only reads
+        ('git merge origin/b', '', True),
         ('git checkout -- src/a.py', 'leave that file as it was', False),
         ('git checkout main', 'look at this', True),
         ('git commit -m x', '', True),

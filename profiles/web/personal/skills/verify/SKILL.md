@@ -27,6 +27,7 @@ description: "Before saying something is done, fixed or working, run the check a
 | Tests pass | <!-- TUNE: test command --> with 0 failures | "they should pass" |
 | The screen works | load it with the server running: no errors in the console and no failed requests in Network | the template compiling |
 | It looks right (borders, shadows, overlaps) | a zoomed screenshot, at rest and in the state that was touched (open, hover, error) | measurements only |
+| Something sits on top of something else (a tooltip over a modal), or a `:hover` or `:disabled` state | a zoomed screenshot in that state and in its real place | the `z-index` or the computed styles: in a real session they said it was on top, and it wasn't |
 | A control you can't photograph (an open `<select>`, a default value) | the DOM (`options`, `selected`, `value`) and a clean console | "it looks fine" |
 | It works on mobile | the same screen at phone width (~375px): no horizontal scroll, nothing overlapping | "it's responsive" |
 | The endpoint answers | its response in Network: the expected status and body | "the screen shows it" |
